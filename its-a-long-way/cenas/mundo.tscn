@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://cenas/carro.tscn" id="2_carro_cena"]
 [ext_resource type="Script" uid="uid://dpus6lunl12x2" path="res://scripts/gerador_mundo.gd" id="4_gerador"]
 [ext_resource type="Script" uid="uid://ujehf0qt6etk" path="res://scripts/por_do_sol.gd" id="4_hnnuc"]
+[ext_resource type="Script" uid="uid://th76eo8typm8" path="res://scripts/montanhas.gd" id="5_rdm2e"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.18, 0.45, 0.86, 1)
@@ -52,5 +53,8 @@ wall_min_slide_angle = 3.1415927
 [node name="Jogador" parent="." unique_id=1794237505 instance=ExtResource("1_jogador_cena")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0023092031, 0.19999976, -0.015644073)
 
-[node name="Node" type="Node" parent="." unique_id=1878847101]
+[node name="PorDoSol" type="Node" parent="." unique_id=1878847101]
 script = ExtResource("4_hnnuc")
+
+[node name="Montanhas" type="Node" parent="." unique_id=1827951651]
+script = ExtResource("5_rdm2e")
