@@ -81,7 +81,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion: InputEventMouseMotion = event
 		# Mouse direita -> camera gira para a direita (rotacao Y negativa);
 		# mouse baixo -> olha para baixo (rotacao X negativa).
-		_alvo_orbita.x += motion.relative.x * SENSIBILIDADE_MOUSE
+		_alvo_orbita.x -= motion.relative.x * SENSIBILIDADE_MOUSE
 		_alvo_orbita.y = clampf(
 			_alvo_orbita.y - motion.relative.y * SENSIBILIDADE_MOUSE,
 			deg_to_rad(LIMITE_PITCH_MIN_GRAUS),
@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 	_direcao_atual = lerpf(_direcao_atual, alvo_direcao, SUAVIZACAO_DIRECAO * delta)
 	if absf(_velocidade_atual) > 0.1:
 		var sentido: float = 1.0 if _velocidade_atual >= 0.0 else -1.0
-		rotation.y -= deg_to_rad(_direcao_atual) * sentido * delta
+		rotation.y += deg_to_rad(_direcao_atual) * sentido * delta
 
 	# Camera orbital: suaviza yaw/pitch do SpringArm3D em volta do carro.
 	if _spring_arm != null:
