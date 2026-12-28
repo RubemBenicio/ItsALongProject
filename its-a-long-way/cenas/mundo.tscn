@@ -1,0 +1,72 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://cenas/jogador.tscn" id="1_jogador_cena"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_chao"]
+size = Vector3(40, 1, 40)
+
+[sub_resource type="BoxMesh" id="BoxMesh_chao"]
+size = Vector3(40, 1, 40)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_caixa"]
+size = Vector3(2, 1, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_caixa"]
+size = Vector3(2, 1, 2)
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("ProceduralSkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+
+[node name="Mundo" type="Node3D"]
+
+[node name="Chao" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chao"]
+shape = SubResource("BoxShape3D_chao")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chao"]
+mesh = SubResource("BoxMesh_chao")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 10, 0)
+shadow_enabled = false
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Caixa1" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.5, -4)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Caixa1"]
+shape = SubResource("BoxShape3D_caixa")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Caixa1"]
+mesh = SubResource("BoxMesh_caixa")
+
+[node name="Caixa2" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.5, 2)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Caixa2"]
+shape = SubResource("BoxShape3D_caixa")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Caixa2"]
+mesh = SubResource("BoxMesh_caixa")
+
+[node name="Caixa3" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.5, 6)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Caixa3"]
+shape = SubResource("BoxShape3D_caixa")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Caixa3"]
+mesh = SubResource("BoxMesh_caixa")
+
+[node name="Jogador" parent="." instance=ExtResource("1_jogador_cena")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
