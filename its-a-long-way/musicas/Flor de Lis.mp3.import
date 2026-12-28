@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://ckfc35imqagtj"
+path="res://.godot/imported/Flor de Lis.mp3-81cf8781c4afdf09109031cab25af044.mp3str"
+
+[deps]
+
+source_file="res://musicas/Flor de Lis.mp3"
+dest_files=["res://.godot/imported/Flor de Lis.mp3-81cf8781c4afdf09109031cab25af044.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

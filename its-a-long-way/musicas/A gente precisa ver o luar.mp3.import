@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://bxmkcn57t41m3"
+path="res://.godot/imported/A gente precisa ver o luar.mp3-fb12f3c45af11a655cbc2900ed04f706.mp3str"
+
+[deps]
+
+source_file="res://musicas/A gente precisa ver o luar.mp3"
+dest_files=["res://.godot/imported/A gente precisa ver o luar.mp3-fb12f3c45af11a655cbc2900ed04f706.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -5,6 +5,9 @@
 [ext_resource type="Script" uid="uid://dpus6lunl12x2" path="res://scripts/gerador_mundo.gd" id="4_gerador"]
 [ext_resource type="Script" uid="uid://ujehf0qt6etk" path="res://scripts/por_do_sol.gd" id="4_hnnuc"]
 [ext_resource type="Script" uid="uid://th76eo8typm8" path="res://scripts/montanhas.gd" id="5_rdm2e"]
+[ext_resource type="Script" uid="uid://dqh27wsyco2fw" path="res://scripts/menu.gd" id="6_tqoxo"]
+[ext_resource type="Script" uid="uid://vyoogmirxt38" path="res://scripts/radio.gd" id="7_wo13f"]
+[ext_resource type="Script" uid="uid://cnburvvqw1kix" path="res://scripts/placas.gd" id="8_i5d5d"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.18, 0.45, 0.86, 1)
@@ -58,3 +61,12 @@ script = ExtResource("4_hnnuc")
 
 [node name="Montanhas" type="Node" parent="." unique_id=1827951651]
 script = ExtResource("5_rdm2e")
+
+[node name="Menu" type="Node" parent="." unique_id=243201061]
+script = ExtResource("6_tqoxo")
+
+[node name="Musica" type="Node" parent="." unique_id=1038080892]
+script = ExtResource("7_wo13f")
+
+[node name="Placas" type="Node" parent="." unique_id=985778376]
+script = ExtResource("8_i5d5d")
