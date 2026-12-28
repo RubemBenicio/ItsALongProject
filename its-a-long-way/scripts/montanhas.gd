@@ -31,7 +31,7 @@ func _ready() -> void:
 		if no.has_method("_x_estrada"):
 			_gerador = no
 	_forma_parede = BoxShape3D.new()
-	_forma_parede.size = Vector3(1.5, 14.0, PASSO_PAREDE + 1.0)
+	_forma_parede.size = Vector3(1.5, 14.0, PASSO_PAREDE * 1.5)
 	_criar_montanhas()
 	_atualizar_paredes()
 

@@ -16,9 +16,9 @@ const TAMANHO_CHUNK: float = 40.0
 const LARGURA_CHAO: float = 300.0
 const LARGURA_ESTRADA: float = 8.0
 const LARGURA_ACOSTAMENTO: float = 2.4
-const SEGMENTOS_POR_CHUNK: int = 4
-const CURVA_AMPLITUDE: float = 6.0
-const CURVA_FREQUENCIA: float = 0.02
+const SEGMENTOS_POR_CHUNK: int = 10
+const CURVA_AMPLITUDE: float = 24.0
+const CURVA_FREQUENCIA: float = 0.018
 const CHUNKS_POR_BIOMA: int = 6
 const INTERVALO_ATUALIZACAO: float = 0.5
 
@@ -198,7 +198,7 @@ func _x_estrada(z: float) -> float:
 	return (
 		sin(z * CURVA_FREQUENCIA) * CURVA_AMPLITUDE
 		+ sin(z * CURVA_FREQUENCIA * 2.7) * CURVA_AMPLITUDE * 0.35
-	)
+	) * (0.65 + 0.35 * sin(z * 0.004))
 
 
 func _bioma_do_chunk(indice: int) -> int:
@@ -265,19 +265,20 @@ func _gerar_chunk(indice: int) -> Node3D:
 		var x_inicio: float = _x_estrada(z_inicio)
 		var x_fim: float = _x_estrada(z_inicio + comprimento_segmento)
 		var angulo: float = atan2(x_fim - x_inicio, comprimento_segmento)
+		var comprimento_real: float = Vector2(x_fim - x_inicio, comprimento_segmento).length()
 		var centro := Vector3(
 			(x_inicio + x_fim) * 0.5, 0.0, z_inicio + comprimento_segmento * 0.5
 		)
 		var rotacao := Basis(Vector3.UP, angulo)
 		acostamentos.append(Transform3D(
 			rotacao * Basis.from_scale(Vector3(
-				LARGURA_ESTRADA + LARGURA_ACOSTAMENTO, 0.04, comprimento_segmento + 0.04
+				LARGURA_ESTRADA + LARGURA_ACOSTAMENTO, 0.04, comprimento_real + 0.04
 			)),
 			Vector3(centro.x, 0.012, centro.z)
 		))
 		asfalto.append(Transform3D(
 			rotacao * Basis.from_scale(Vector3(
-				LARGURA_ESTRADA, 0.06, comprimento_segmento + 0.03
+				LARGURA_ESTRADA, 0.06, comprimento_real + 0.03
 			)),
 			Vector3(centro.x, 0.03, centro.z)
 		))
@@ -286,7 +287,7 @@ func _gerar_chunk(indice: int) -> Node3D:
 				lado * (LARGURA_ESTRADA * 0.5 - 0.35), 0.0, 0.0
 			)
 			faixas_brancas.append(Transform3D(
-				rotacao * Basis.from_scale(Vector3(0.12, 0.02, comprimento_segmento + 0.02)),
+				rotacao * Basis.from_scale(Vector3(0.12, 0.02, comprimento_real + 0.02)),
 				Vector3(centro.x + deslocamento.x, 0.064, centro.z + deslocamento.z)
 			))
 		faixas_amarelas.append(Transform3D(
@@ -395,6 +396,8 @@ func _posicao_decoracao(rng: RandomNumberGenerator, z_base: float, afastamento_m
 	var z: float = z_base + rng.randf_range(1.0, TAMANHO_CHUNK - 1.0)
 	var lado: float = 1.0 if rng.randf() < 0.5 else -1.0
 	var afastamento: float = rng.randf_range(afastamento_min, afastamento_max)
+	var inclinacao: float = _x_estrada(z + 0.5) - _x_estrada(z - 0.5)
+	afastamento *= sqrt(1.0 + inclinacao * inclinacao)
 	return Vector3(_x_estrada(z) + lado * afastamento, 0.0, z)
 
 
