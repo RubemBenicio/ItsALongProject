@@ -13,10 +13,10 @@ const VELOCIDADE_SUAVIZACAO: float = 15.0
 const SENSIBILIDADE_MOUSE: float = 0.002
 const LIMITE_PITCH_GRAUS: float = 80.0
 const TECLAS_MOVIMENTO: Dictionary = {
-	"mover_frente": Key.W,
-	"mover_tras": Key.S,
-	"mover_esquerda": Key.A,
-	"mover_direita": Key.D,
+	"mover_frente": KEY_W,
+	"mover_tras": KEY_S,
+	"mover_esquerda": KEY_A,
+	"mover_direita": KEY_D,
 }
 
 var _alvo_yaw: float = 0.0
