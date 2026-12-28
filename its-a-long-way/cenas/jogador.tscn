@@ -1,15 +1,9 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/jogador.gd" id="1_jogador"]
+[ext_resource type="PackedScene" uid="uid://bpfkwk72p7kjg" path="res://resources/human_body.glb" id="2_corpo"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_colisao"]
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="Material_jogador"]
-albedo_color = Color(0.2, 0.45, 0.9, 1)
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_visual"]
 radius = 0.4
 height = 1.8
 
@@ -20,10 +14,8 @@ script = ExtResource("1_jogador")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_colisao")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-material_override = SubResource("Material_jogador")
-mesh = SubResource("CapsuleMesh_visual")
+[node name="CorpoHumano" parent="." instance=ExtResource("2_corpo")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
