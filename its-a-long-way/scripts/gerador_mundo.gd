@@ -231,6 +231,7 @@ var _forma_pinheiro: CylinderShape3D
 
 
 func _ready() -> void:
+	add_child(preload("res://scripts/leve.gd").new())
 	get_tree().node_added.connect(_ao_adicionar_no)
 	_ligar_botoes.call_deferred()
 	_construir_recursos()

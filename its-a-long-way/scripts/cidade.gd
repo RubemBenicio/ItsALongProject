@@ -19,6 +19,8 @@ var _paredes: Array[StandardMaterial3D] = []
 var _telha: StandardMaterial3D
 var _calcada: StandardMaterial3D
 var _escuro: StandardMaterial3D
+## material -> pecas do chunk em construcao (viram 1 desenho por material).
+var _lote: Dictionary = {}
 
 
 func eh_cidade(indice: int) -> bool:
@@ -39,19 +41,31 @@ func preparar(g: Node3D) -> void:
 
 
 func etapas(g: Node3D, chunk: Node3D, z_base: float) -> Array[Callable]:
-	var lista: Array[Callable] = [_calcadas.bind(g, chunk, z_base)]
+	return [_construir.bind(g, chunk, z_base)]
+
+
+func _construir(g: Node3D, chunk: Node3D, z_base: float) -> void:
+	_lote.clear()
+	_calcadas(g, chunk, z_base)
 	for i: int in range(4):
 		for lado: float in [-1.0, 1.0]:
-			lista.append(_predio.bind(g, chunk, z_base + 5.0 + i * 10.0, lado, i))
-	return lista
+			_predio(g, chunk, z_base + 5.0 + i * 10.0, lado, i)
+	var z_meio: float = z_base + 20.0
+	var centro := Vector3(g._x_estrada(z_meio), 0.0, z_meio)
+	for mat: Material in _lote:
+		g._criar_multimesh(chunk, "CidadeMM", g._mesh_caixa, mat, _lote[mat], centro, 130.0)
+	_lote.clear()
 
 
 func _angulo(g: Node3D, z: float) -> float:
 	return atan2(g._x_estrada(z + 0.5) - g._x_estrada(z - 0.5), 1.0)
 
 
-func _bloco(g: Node3D, pai: Node3D, mat: Material, pos: Vector3, tam: Vector3) -> void:
-	g._adicionar_malha(pai, g._mesh_caixa, mat, pos, tam, 130.0, false)
+func _bloco(_g: Node3D, pai: Node3D, mat: Material, pos: Vector3, tam: Vector3) -> void:
+	if not _lote.has(mat):
+		var vazio: Array[Transform3D] = []
+		_lote[mat] = vazio
+	_lote[mat].append(pai.transform * Transform3D(Basis.from_scale(tam), pos))
 
 
 func _calcadas(g: Node3D, chunk: Node3D, z_base: float) -> void:

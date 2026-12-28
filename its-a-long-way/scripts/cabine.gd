@@ -1,7 +1,7 @@
 extends Node
 ## Primeira pessoa no carro (V) e pet no banco do passageiro (H).
 ## Ajustes na 1a pessoa: setas = lado/altura, PageUp/PageDown = frente/tras,
-## Z/X = campo de visao, B = inverte a frente.
+## Z/X = campo de visao, G = inverte a frente.
 
 const ARQUIVO: String = "user://cabine.cfg"
 const PETS: Array[String] = ["nenhum", "caramelo", "urubu", "gato", "capivara", "galinha"]
@@ -63,7 +63,7 @@ func _input(evento: InputEvent) -> void:
 		KEY_PAGEDOWN: ajuste.frente -= 0.05
 		KEY_Z: ajuste.fov = maxf(ajuste.fov - 2.0, 50.0)
 		KEY_X: ajuste.fov = minf(ajuste.fov + 2.0, 100.0)
-		KEY_B: ajuste.sentido = -ajuste.sentido
+		KEY_G: ajuste.sentido = -ajuste.sentido
 		_: return
 	_salvar()
 

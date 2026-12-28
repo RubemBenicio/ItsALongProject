@@ -157,7 +157,3 @@ func _unhandled_input(event: InputEvent) -> void:
 			_tocar(_atual - 1)
 		KEY_M:
 			_alternar()
-		KEY_P:
-			_som.stream_paused = true
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			OS.shell_open(LINK_SPOTIFY)

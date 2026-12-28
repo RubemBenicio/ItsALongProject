@@ -87,7 +87,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _tempo >= DURACAO_SEGUNDOS:
 		return
+	var antes: float = _tempo
 	_tempo += delta
+	# O sol anda 2 vezes por segundo: evita refazer ceu e sombra todo quadro.
+	if int(_tempo * 2.0) == int(antes * 2.0):
+		return
 	_atualizar_sol(clampf(_tempo / DURACAO_SEGUNDOS, 0.0, 1.0))
 
 
