@@ -79,9 +79,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Camera orbital livre: yaw no SpringArm3D (horizontal) e pitch
 		# (vertical, com limite para nao atravessar o chao).
 		var motion: InputEventMouseMotion = event
-		_alvo_orbita.x -= motion.relative.x * SENSIBILIDADE_MOUSE
+		_alvo_orbita.x += motion.relative.x * SENSIBILIDADE_MOUSE
 		_alvo_orbita.y = clampf(
-			_alvo_orbita.y + motion.relative.y * SENSIBILIDADE_MOUSE,
+			_alvo_orbita.y - motion.relative.y * SENSIBILIDADE_MOUSE,
 			deg_to_rad(LIMITE_PITCH_MIN_GRAUS),
 			deg_to_rad(LIMITE_PITCH_MAX_GRAUS)
 		)
@@ -115,7 +115,7 @@ func _physics_process(delta: float) -> void:
 		_velocidade_atual = move_toward(_velocidade_atual, 0.0, ATRITO * delta)
 
 	# Direcao (A/D): girar o corpo proporcional a velocidade atual.
-	var entrada_direcao: float = Input.get_axis("carro_esquerda", "carro_direita")
+	var entrada_direcao: float = -Input.get_axis("carro_esquerda", "carro_direita")
 	var alvo_direcao: float = entrada_direcao * VELOCIDADE_DIRECAO_GRAUS
 	_direcao_atual = lerpf(_direcao_atual, alvo_direcao, SUAVIZACAO_DIRECAO * delta)
 	if absf(_velocidade_atual) > 0.1:
