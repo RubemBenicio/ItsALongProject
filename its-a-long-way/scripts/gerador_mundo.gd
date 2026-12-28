@@ -116,6 +116,27 @@ const COR_FLOR_BRANCA: Color = Color(0.96, 0.96, 0.90, 1)
 const COR_FLOR_VIOLETA: Color = Color(0.62, 0.40, 0.90, 1)
 const COR_FLOR_CACTO: Color = Color(0.98, 0.38, 0.52, 1)
 
+## Texturas (res://texturas) e modelos de natureza (res://natureza).
+## Se o jogo ficar lento, diminua DENSIDADE_MODELOS.
+const PASTA_TEXTURAS: String = "res://texturas"
+const PASTA_NATUREZA: String = "res://natureza"
+const DENSIDADE_MODELOS: float = 0.35
+const VARIANTES_POR_TIPO: int = 3
+## Desempenho: fracao de capim e flores (modelos) e sombra das arvores/pinheiros (modelos).
+const DENSIDADE_DETALHE: float = 0.5
+const SOMBRA_MODELOS: bool = false
+## tipo -> comeco do nome dos arquivos do pack da Quaternius
+const TIPOS_NATUREZA: Dictionary = {
+	"folhosa": ["commontree"],
+	"selva": ["twistedtree"],
+	"pinheiro": ["pine"],
+	"arbusto": ["bush", "fern"],
+	"pedra": ["rock_medium", "rockmedium"],
+	"capim": ["grass_", "grasscommon", "grasswispy"],
+	"flor": ["flower"],
+}
+var _modelos: Dictionary = {}
+
 ## Quantos chunks manter a frente e a tras do alvo (reduzido para MX230).
 @export var chunks_frente: int = 4
 @export var chunks_atras: int = 1
@@ -123,6 +144,8 @@ const COR_FLOR_CACTO: Color = Color(0.98, 0.38, 0.52, 1)
 ## indice do chunk -> no Node3D gerado.
 var _chunks: Dictionary = {}
 var _acumulador: float = 0.0
+## Chunks que ja tem chao e estrada e ainda esperam a decoracao.
+var _fila_decoracoes: Array[Dictionary] = []
 
 ## Estado temporario do posto durante a geracao do chunk atual.
 var _posto_ativo: bool = false
@@ -198,6 +221,8 @@ var _forma_pinheiro: CylinderShape3D
 
 func _ready() -> void:
 	_construir_recursos()
+	_aplicar_texturas()
+	_carregar_natureza()
 	_gerar_chunks_iniciais()
 
 
@@ -207,6 +232,9 @@ func _ready() -> void:
 func _gerar_chunks_iniciais() -> void:
 	for indice: int in range(-chunks_atras, chunks_frente + 1):
 		_adicionar_chunk(indice)
+	# No comeco decora tudo de uma vez, antes do jogo aparecer.
+	while not _fila_decoracoes.is_empty():
+		_decorar_proximo()
 
 
 func _adicionar_chunk(indice: int) -> void:
@@ -218,6 +246,10 @@ func _adicionar_chunk(indice: int) -> void:
 
 
 func _process(delta: float) -> void:
+	# Um quadro cria chao e estrada; os seguintes decoram, um chunk por quadro.
+	if not _fila_decoracoes.is_empty():
+		_decorar_proximo()
+		return
 	_acumulador += delta
 	if _acumulador < INTERVALO_ATUALIZACAO:
 		return
@@ -372,9 +404,27 @@ func _gerar_chunk(indice: int) -> Node3D:
 		_criar_posto_combustivel(chunk, z_meio)
 
 	# Decoracoes do bioma (com colisao perto da pista, MultiMesh longe).
-	_gerar_decoracoes(chunk, indice, z_base, bioma)
+	# Ficam na fila, guardando os dados do posto deste chunk.
+	_fila_decoracoes.append({
+		"chunk": chunk, "indice": indice, "z_base": z_base, "bioma": bioma,
+		"posto": _posto_ativo, "angulo": _posto_angulo, "centro": _posto_centro,
+		"acessos": _posto_acessos.duplicate(),
+	})
 	_posto_ativo = false
 	return chunk
+
+
+func _decorar_proximo() -> void:
+	var item: Dictionary = _fila_decoracoes.pop_front()
+	# O chunk pode ter sido apagado antes da sua vez.
+	if not is_instance_valid(item["chunk"]):
+		return
+	_posto_ativo = item["posto"]
+	_posto_angulo = item["angulo"]
+	_posto_centro = item["centro"]
+	_posto_acessos.assign(item["acessos"])
+	_gerar_decoracoes(item["chunk"], item["indice"], item["z_base"], item["bioma"])
+	_posto_ativo = false
 
 
 func _tem_posto(indice: int) -> bool:
@@ -874,6 +924,10 @@ func _cor_pedra(tema: String, rng: RandomNumberGenerator) -> Color:
 ## Folhosas distantes: 2 draw calls por chunk (troncos e 3 camadas de copa
 ## compartilhando a mesma esfera de baixa contagem, com cor por instancia).
 func _gerar_mm_folhosas(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, escala_min: float, escala_max: float, tema: String) -> void:
+	var tipo: String = "selva" if tema == "selva" else "folhosa"
+	if _modelos.has(tipo):
+		_gerar_mm_modelos(pai, rng, z_base, centro_chunk, tipo, roundi(quantidade * DENSIDADE_MODELOS), AFASTAMENTO_COLISAO, AFASTAMENTO_MAX, 2.4, 5.0 * escala_min, 5.0 * escala_max, VISIBILIDADE_VEGETACAO)
+		return
 	var troncos: Array[Transform3D] = []
 	var copas: Array[Transform3D] = []
 	var cores_tronco: Array[Color] = []
@@ -904,6 +958,9 @@ func _gerar_mm_folhosas(pai: Node3D, rng: RandomNumberGenerator, z_base: float, 
 
 ## Pinheiros distantes: tronco + copas verdes (1 MultiMesh) + neve (1 MultiMesh).
 func _gerar_mm_pinheiros(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, escala_min: float, escala_max: float, com_neve: bool) -> void:
+	if not com_neve and _modelos.has("pinheiro"):
+		_gerar_mm_modelos(pai, rng, z_base, centro_chunk, "pinheiro", roundi(quantidade * DENSIDADE_MODELOS), AFASTAMENTO_COLISAO, AFASTAMENTO_MAX, 2.4, 6.0 * escala_min, 6.0 * escala_max, VISIBILIDADE_VEGETACAO)
+		return
 	var troncos: Array[Transform3D] = []
 	var verdes: Array[Transform3D] = []
 	var neves: Array[Transform3D] = []
@@ -952,6 +1009,9 @@ func _gerar_mm_pinheiros(pai: Node3D, rng: RandomNumberGenerator, z_base: float,
 ## Arbustos distantes em um unico MultiMesh (2 lobos por arbusto). Na selva e
 ## na floresta, alguns viram arbustos floridos rosas/amarelos/violetas.
 func _gerar_mm_arbustos(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	if tema != "deserto" and _modelos.has("arbusto"):
+		_gerar_mm_modelos(pai, rng, z_base, centro_chunk, "arbusto", roundi(quantidade * DENSIDADE_MODELOS), 6.5, AFASTAMENTO_MAX, 1.3, 0.8, 1.4, VISIBILIDADE_VEGETACAO)
+		return
 	var transformacoes: Array[Transform3D] = []
 	var cores: Array[Color] = []
 	for i: int in range(quantidade):
@@ -981,6 +1041,9 @@ func _gerar_mm_arbustos(pai: Node3D, rng: RandomNumberGenerator, z_base: float, 
 
 ## Pedras distantes em um MultiMesh, com paleta terrosa, quente, gelo ou cinza.
 func _gerar_mm_pedras(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	if tema != "neve" and _modelos.has("pedra"):
+		_gerar_mm_modelos(pai, rng, z_base, centro_chunk, "pedra", roundi(quantidade * 0.5), 6.5, AFASTAMENTO_MAX, 0.9, 0.4, 1.0, VISIBILIDADE_VEGETACAO)
+		return
 	var transformacoes: Array[Transform3D] = []
 	var cores: Array[Color] = []
 	for i: int in range(quantidade):
@@ -999,6 +1062,9 @@ func _gerar_mm_pedras(pai: Node3D, rng: RandomNumberGenerator, z_base: float, ce
 
 ## Flores silvestres: pequenas esferas coloridas em grupos de 3 a 5.
 func _gerar_mm_flores(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	if _modelos.has("flor"):
+		_gerar_mm_modelos(pai, rng, z_base, centro_chunk, "flor", roundi(quantidade * DENSIDADE_DETALHE), 6.0, 45.0, 0.7, 0.35, 0.7, VISIBILIDADE_DETALHE)
+		return
 	var grupo_rosa: Array[Transform3D] = []
 	var grupo_amarelo: Array[Transform3D] = []
 	var grupo_extra: Array[Transform3D] = []
@@ -1031,6 +1097,9 @@ func _gerar_mm_flores(pai: Node3D, rng: RandomNumberGenerator, z_base: float, ce
 
 ## Capim/arbustos rasteiros: 3 cones finos por touceira, 1 draw call por chunk.
 func _gerar_mm_capim(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	if tema != "deserto" and _modelos.has("capim"):
+		_gerar_mm_modelos(pai, rng, z_base, centro_chunk, "capim", roundi(quantidade * DENSIDADE_DETALHE), 6.0, 45.0, 0.6, 0.35, 0.6, VISIBILIDADE_DETALHE)
+		return
 	var paleta: Array[Color] = [COR_COPA_CLARA, COR_COPA]
 	if tema == "deserto":
 		paleta = [Color(0.72, 0.60, 0.30, 1.0), Color(0.58, 0.50, 0.24, 1.0)]
@@ -1142,6 +1211,9 @@ func _criar_arvore(posicao: Vector3, escala: float, material_copa: StandardMater
 	colisao.shape = forma_tronco
 	colisao.position = Vector3(0.0, 1.1 * escala_final, 0.0)
 	corpo.add_child(colisao)
+	var tipo: String = "selva" if tema == "selva" else "folhosa"
+	if _visual_modelo(corpo, tipo, 5.0 * escala, VISIBILIDADE_OBJETO_PERTO, true):
+		return corpo
 	var materiais: Array[StandardMaterial3D] = _materiais_folhosa(tema)
 	_adicionar_malha(
 		corpo, _mesh_tronco, materiais[3],
@@ -1183,6 +1255,9 @@ func _criar_pinheiro(posicao: Vector3, escala: float = 1.0, com_neve: bool = tru
 	colisao.shape = forma_pinheiro
 	colisao.position = Vector3(0.0, 1.6 * escala_final, 0.0)
 	corpo.add_child(colisao)
+	# os pinheiros da neve continuam os do jogo, que tem neve em cima
+	if not com_neve and _visual_modelo(corpo, "pinheiro", 6.0 * escala, VISIBILIDADE_OBJETO_PERTO, true):
+		return corpo
 	var material_tronco: StandardMaterial3D = _material_tronco
 	_adicionar_malha(
 		corpo, _mesh_tronco, material_tronco,
@@ -1290,6 +1365,8 @@ func _criar_arbusto(posicao: Vector3, rng: RandomNumberGenerator, tema: String =
 	colisao.position = Vector3(0.0, 0.5, 0.0)
 	corpo.add_child(colisao)
 	var s: float = rng.randf_range(0.85, 1.25)
+	if _visual_modelo(corpo, "arbusto", 1.1 * s, VISIBILIDADE_OBJETO_PERTO, false):
+		return corpo
 	var material_folha: StandardMaterial3D = _material_arbusto_selva if tema == "selva" else _material_arbusto
 	_adicionar_malha(
 		corpo, _mesh_esfera, material_folha,
@@ -1326,6 +1403,144 @@ func _criar_arbusto(posicao: Vector3, rng: RandomNumberGenerator, tema: String =
 				VISIBILIDADE_OBJETO_PERTO, false
 			)
 	return corpo
+
+
+## Coloca textura no chao, no acostamento e no asfalto. Sem arquivo, fica a cor lisa.
+func _aplicar_texturas() -> void:
+	var arquivos: Array[String] = _listar(PASTA_TEXTURAS, ["png", "jpg", "jpeg", "webp", "exr"])
+	var nomes: Array[String] = ["grass001", "ground054", "leavesforestground", "snow006"]
+	for i: int in range(BIOMES.size()):
+		var claridade: float = 0.25 if BIOMES[i] == "neve" else 0.45
+		var tom: Color = Color.WHITE.lerp(COR_CHAO[i], claridade)
+		if _texturizar(_materiais_chao[i], arquivos, nomes[i], 0.25, tom):
+			_texturizar(_materiais_acostamento[i], arquivos, nomes[i], 0.4, Color.WHITE.lerp(COR_ACOSTAMENTO[i], 0.7))
+	_texturizar(_material_asfalto, arquivos, "asphalt023", 0.5, Color(0.55, 0.56, 0.6))
+
+
+func _texturizar(material: StandardMaterial3D, arquivos: Array[String], nome: String, escala: float, tom: Color) -> bool:
+	var cor: Texture2D = null
+	var relevo: Texture2D = null
+	for caminho: String in arquivos:
+		var limpo: String = caminho.to_lower().replace("_", "").replace("-", "").replace(" ", "")
+		if not limpo.contains(nome):
+			continue
+		var arquivo: String = caminho.get_file().to_lower().replace("_", "")
+		if arquivo.contains("color") or arquivo.contains("diff"):
+			cor = load(caminho) as Texture2D
+		elif arquivo.contains("normalgl") or arquivo.contains("norgl"):
+			relevo = load(caminho) as Texture2D
+	if cor == null:
+		print("Textura nao encontrada: ", nome)
+		return false
+	material.albedo_texture = cor
+	material.albedo_color = tom
+	# projeta a textura pela posicao no mundo: nao estica e emenda entre chunks
+	material.uv1_triplanar = true
+	material.uv1_world_triplanar = true
+	material.uv1_scale = Vector3.ONE * escala
+	if relevo != null:
+		material.normal_enabled = true
+		material.normal_texture = relevo
+		material.normal_scale = 0.6
+	return true
+
+
+func _listar(pasta: String, extensoes: Array) -> Array[String]:
+	var achados: Array[String] = []
+	for nome: String in ResourceLoader.list_directory(pasta):
+		if nome.ends_with("/"):
+			achados.append_array(_listar(pasta.path_join(nome.trim_suffix("/")), extensoes))
+		elif nome.get_extension().to_lower() in extensoes:
+			achados.append(pasta.path_join(nome))
+	return achados
+
+
+func _carregar_natureza() -> void:
+	var arquivos: Array[String] = _listar(PASTA_NATUREZA, ["gltf", "glb"])
+	arquivos.sort()
+	for tipo: String in TIPOS_NATUREZA:
+		var lista: Array[Dictionary] = []
+		for caminho: String in arquivos:
+			if lista.size() >= VARIANTES_POR_TIPO:
+				break
+			var nome: String = caminho.get_file().to_lower()
+			for comeco: String in TIPOS_NATUREZA[tipo]:
+				if nome.begins_with(comeco):
+					var modelo: Dictionary = _extrair_malha(caminho)
+					if not modelo.is_empty():
+						lista.append(modelo)
+					break
+		if not lista.is_empty():
+			_modelos[tipo] = lista
+		print("Natureza - ", tipo, ": ", lista.size())
+
+
+## Pega a maior malha de um arquivo e a posicao dela dentro do modelo.
+func _extrair_malha(caminho: String) -> Dictionary:
+	var cena: PackedScene = load(caminho) as PackedScene
+	if cena == null:
+		return {}
+	var raiz: Node = cena.instantiate()
+	var melhor: Dictionary = {}
+	var volume: float = -1.0
+	for no: Node in raiz.find_children("*", "MeshInstance3D", true, false):
+		var peca := no as MeshInstance3D
+		if peca.mesh == null:
+			continue
+		var xform: Transform3D = peca.transform
+		var pai: Node = peca.get_parent()
+		while pai != null and pai is Node3D:
+			xform = (pai as Node3D).transform * xform
+			pai = pai.get_parent()
+		var caixa: AABB = xform * peca.mesh.get_aabb()
+		if caixa.size.y > 0.001 and caixa.get_volume() > volume:
+			volume = caixa.get_volume()
+			melhor = {"malha": peca.mesh, "xform": xform, "caixa": caixa}
+	raiz.free()
+	return melhor
+
+
+## Ajusta o modelo para a altura pedida, com a base no chao.
+func _encaixe(modelo: Dictionary, altura: float, giro: float, posicao: Vector3) -> Transform3D:
+	var caixa: AABB = modelo.caixa
+	var escala: float = altura / caixa.size.y
+	var base := Vector3(caixa.get_center().x, caixa.position.y, caixa.get_center().z)
+	return (
+		Transform3D(Basis(Vector3.UP, giro).scaled(Vector3.ONE * escala), posicao)
+		* Transform3D(Basis.IDENTITY, -base)
+		* (modelo.xform as Transform3D)
+	)
+
+
+func _visual_modelo(corpo: Node3D, tipo: String, altura: float, alcance: float, sombra: bool) -> bool:
+	if not _modelos.has(tipo):
+		return false
+	var lista: Array = _modelos[tipo]
+	var semente: int = absi(int(corpo.position.x * 31.0) + int(corpo.position.z * 17.0))
+	var modelo: Dictionary = lista[semente % lista.size()]
+	var peca := MeshInstance3D.new()
+	peca.mesh = modelo.malha
+	peca.transform = _encaixe(modelo, altura, float(semente % 628) / 100.0, Vector3.ZERO)
+	peca.visibility_range_end = alcance
+	if not sombra or not SOMBRA_MODELOS:
+		peca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	corpo.add_child(peca)
+	return true
+
+
+func _gerar_mm_modelos(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, tipo: String, quantidade: int, perto: float, longe: float, raio: float, altura_min: float, altura_max: float, alcance: float) -> void:
+	var lista: Array = _modelos[tipo]
+	var grupos: Array = []
+	for i: int in range(lista.size()):
+		var vazio: Array[Transform3D] = []
+		grupos.append(vazio)
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, perto, longe, raio)
+		var v: int = rng.randi_range(0, lista.size() - 1)
+		grupos[v].append(_encaixe(lista[v], rng.randf_range(altura_min, altura_max), rng.randf_range(0.0, TAU), pos))
+	for v: int in range(lista.size()):
+		var transformacoes: Array[Transform3D] = grupos[v]
+		_criar_multimesh(pai, "%s%dMM" % [tipo, v], lista[v].malha, null, transformacoes, centro_chunk, alcance)
 
 
 ## Criacao unica de todos os recursos compartilhados.
