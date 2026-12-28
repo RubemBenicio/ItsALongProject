@@ -4,18 +4,18 @@
 [ext_resource type="PackedScene" uid="uid://bpfkwk72p7kjg" path="res://resources/human_body.glb" id="2_corpo"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_colisao"]
-radius = 0.4
-height = 1.8
+radius = 0.38
+height = 1.75
 
 [node name="Jogador" type="CharacterBody3D" unique_id=1428777806 groups=["jogador"]]
 script = ExtResource("1_jogador")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=352912569]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.875, 0)
 shape = SubResource("CapsuleShape3D_colisao")
 
 [node name="CorpoHumano" parent="." unique_id=2084982756 instance=ExtResource("2_corpo")]
-transform = Transform3D(-0.5, 0, -4.371139e-08, 0, 0.5, 0, 4.371139e-08, 0, -0.5, 0, 0, 0)
+transform = Transform3D(-0.3915865, 0, 0, 0, 0.3915865, 0, 0, 0, -0.3915865, 0, 0, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="." unique_id=440794394]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)

@@ -29,6 +29,7 @@ const VELOCIDADE_ORBITA: float = 12.0
 ## positivo = camera baixa (limitado para nao atravessar o chao).
 const LIMITE_PITCH_MIN_GRAUS: float = -60.0
 const LIMITE_PITCH_MAX_GRAUS: float = 10.0
+const MATERIAL_HB20: String = "HB20"
 const TECLAS_CARRO: Dictionary = {
 	"carro_acelerar": KEY_W,
 	"carro_re": KEY_S,
@@ -54,12 +55,55 @@ var jogador_perto: Node3D = null
 
 
 func _ready() -> void:
+	# O PackedScene do GLB importado trouxe o script do carro na raiz; se este
+	# no for apenas a malha instanciada, deixa o CharacterBody3D "Carro" cuidar
+	# da inicializacao.
+	if _e_malha_instanciada_do_carro():
+		return
+	_remover_meshes_de_outros_modelos()
 	_registrar_acoes_carro()
 	# A camera do carro comeca desativada; o jogador entra no carro depois.
 	if _spring_arm != null:
 		_spring_arm.visible = false
 	if _camera_carro != null:
 		_camera_carro.current = false
+
+
+## O GLB do HB20 traz malhas residuais de outros modelos (pneus de Honda
+## Civic e pequenos objetos "visionarq"/"Material") que inflam o AABB para
+## ~26 x 4 x 33 m. Remove apenas essas malhas em tempo de execucao.
+func _remover_meshes_de_outros_modelos() -> void:
+	var malhas: Array[Node] = find_children("*", "MeshInstance3D", true, false)
+	var para_remover: Array[Node3D] = []
+	for no: Node in malhas:
+		var malha: MeshInstance3D = no as MeshInstance3D
+		if malha == null or malha.mesh == null or malha.is_queued_for_deletion():
+			continue
+		var pertence_ao_hb20: bool = false
+		for superficie: int in range(malha.mesh.get_surface_count()):
+			var material: Material = malha.get_active_material(superficie)
+			if material != null and material.resource_name.contains(MATERIAL_HB20):
+				pertence_ao_hb20 = true
+				break
+		if not pertence_ao_hb20:
+			para_remover.append(malha)
+	for no: Node3D in para_remover:
+		no.visible = false
+		no.queue_free()
+	# Garante que o ModeloHB20 nao execute o script do carro (herdado do
+	# PackedScene importado) como se fosse um segundo veiculo.
+	var modelo: Node = find_child("ModeloHB20", true, false)
+	if modelo != null and modelo.get_script() == get_script():
+		modelo.set_script(null)
+
+
+func _e_malha_instanciada_do_carro() -> bool:
+	var atual: Node = get_parent()
+	while atual != null:
+		if atual.get_script() == get_script():
+			return true
+		atual = atual.get_parent()
+	return false
 
 
 func _registrar_acoes_carro() -> void:

@@ -1,45 +1,108 @@
 extends Node3D
-## Gerador de mundo procedural em chunks (pecas):
-## - Gera chunks de TAMANHO_CHUNK metros a frente do alvo (carro ou jogador)
-##   e apaga os chunks que ficarem muito para tras, economizando RAM.
-## - Estrada continua com curvas suaves (seno somado, sem ruido bruto):
-##   a posicao X da estrada e uma funcao continua de Z, entao os chunks
-##   sempre se encaixam. Asfalto cinza escuro + faixas amarelas + chao largo.
-## - Biomas mudam gradualmente conforme a distancia (Z), em ciclos de
-##   CHUNKS_POR_BIOMA chunks: floresta -> deserto -> selva -> neve.
-## - Todos os Mesh, StandardMaterial3D (albedo via material_override) e
-##   CollisionShape3D sao CRIADOS UMA UNIQUE vez e compartilhados entre
-##   todos os chunks (apenas nos Nodes sao liberados ao apagar um chunk).
+## Gerador de mundo procedural em chunks (pecas), leve para GPUs modestas (MX230):
+## - Gera chunks de TAMANHO_CHUNK metros ao redor do alvo (carro ou jogador):
+##   chunks_atras atras e chunks_frente a frente, apagando os demais.
+## - Estrada continua com curvas suaves: asfalto, acostamento, faixa amarela
+##   tracejada, faixas brancas laterais e postes coloridos.
+## - Biomas em ciclos de CHUNKS_POR_BIOMA: floresta -> deserto -> selva -> neve.
+## - Arvores e decoracoes usam poucas malhas de baixa contagem de poligonos
+##   (esfera, cone, cilindro e caixa) e materiais coloridos compartilhados.
+## - Perto da estrada: poucos nos com colisao. Longe: MultiMeshInstance3D
+##   (sem colisao, com cores por instancia, sem sombra e com alcance reduzido).
+## - Nada de transparencia, luzes extras, sombras em vegetacao distante ou
+##   texturas: o custo fica em poucos draw calls e poucos triangulos.
 
 const TAMANHO_CHUNK: float = 40.0
-const LARGURA_CHAO: float = 120.0
+const LARGURA_CHAO: float = 300.0
 const LARGURA_ESTRADA: float = 8.0
+const LARGURA_ACOSTAMENTO: float = 2.4
 const SEGMENTOS_POR_CHUNK: int = 4
 const CURVA_AMPLITUDE: float = 6.0
 const CURVA_FREQUENCIA: float = 0.02
 const CHUNKS_POR_BIOMA: int = 6
 const INTERVALO_ATUALIZACAO: float = 0.5
 
+## Alturas modeladas: folhosa = 5,325 m; pinheiro = 4,85 m. A escala base leva
+## a folhosa a 5 m e o pinheiro a 6 m na escala 1.0.
+const ESCALA_BASE_ARVORE: float = 5.0 / 5.325
+const ESCALA_BASE_PINHEIRO: float = 6.0 / 4.85
+
+## Dimensoes da folhosa (largura, altura, largura) e altura do centro.
+const FOLHOSA_BAIXA: Vector3 = Vector3(3.0, 2.3, 3.0)
+const FOLHOSA_BAIXA_Y: float = 3.0
+const FOLHOSA_MEDIA: Vector3 = Vector3(2.3, 1.9, 2.3)
+const FOLHOSA_MEDIA_Y: float = 4.0
+const FOLHOSA_TOPO: Vector3 = Vector3(1.65, 1.35, 1.65)
+const FOLHOSA_TOPO_Y: float = 4.65
+
+## Tiers do pinheiro: [raio da base, altura, altura da base].
+const PINHEIRO_BAIXO: Vector3 = Vector3(1.45, 1.9, 1.05)
+const PINHEIRO_MEDIO: Vector3 = Vector3(1.10, 1.65, 2.25)
+const PINHEIRO_TOPO: Vector3 = Vector3(0.80, 1.50, 3.35)
+## Capas de neve sobre os dois tiers inferiores: [raio da base, altura, base].
+const NEVE_BAIXA: Vector3 = Vector3(0.62, 0.80, 2.15)
+const NEVE_MEDIA: Vector3 = Vector3(0.50, 0.70, 3.20)
+
+const AFASTAMENTO_MIN: float = 8.0
+const AFASTAMENTO_COLISAO: float = 22.0
+const AFASTAMENTO_MAX: float = 120.0
+const AFASTAMENTO_POSTE: float = 5.0
+const ESPACO_POSTES: float = 10.0
+
+## Alcances de visibilidade (metros) para esconder o que esta longe.
+const VISIBILIDADE_CHAO: float = 180.0
+const VISIBILIDADE_ESTRADA: float = 160.0
+const VISIBILIDADE_OBJETO_PERTO: float = 100.0
+const VISIBILIDADE_VEGETACAO: float = 125.0
+const VISIBILIDADE_DETALHE: float = 80.0
+
 const BIOMES: Array[String] = ["floresta", "deserto", "selva", "neve"]
 const COR_CHAO: Array[Color] = [
-	Color(0.18, 0.55, 0.2, 1),   # floresta: verde grama
-	Color(0.85, 0.72, 0.4, 1),   # deserto: areia
-	Color(0.1, 0.42, 0.15, 1),   # selva: verde escuro
-	Color(0.9, 0.95, 1.0, 1),    # neve: branco azulado
+	Color(0.18, 0.54, 0.22, 1),   # floresta: verde grama
+	Color(0.86, 0.71, 0.42, 1),   # deserto: areia dourada
+	Color(0.09, 0.41, 0.16, 1),   # selva: verde escuro
+	Color(0.90, 0.95, 1.0, 1),    # neve: branco azulado
 ]
-const COR_ASFALTO: Color = Color(0.15, 0.15, 0.17, 1)
-const COR_FAIXA: Color = Color(0.95, 0.8, 0.1, 1)
-const COR_TRONCO: Color = Color(0.4, 0.25, 0.12, 1)
-const COR_COPA: Color = Color(0.1, 0.42, 0.15, 1)
-const COR_COPA_SELVA: Color = Color(0.07, 0.35, 0.12, 1)
-const COR_CACTO: Color = Color(0.2, 0.55, 0.25, 1)
-const COR_PEDRA: Color = Color(0.45, 0.4, 0.35, 1)
-const COR_ARBUSTO: Color = Color(0.15, 0.5, 0.2, 1)
-const COR_PINHEIRO: Color = Color(0.05, 0.25, 0.12, 1)
+const COR_ACOSTAMENTO: Array[Color] = [
+	Color(0.42, 0.34, 0.21, 1),
+	Color(0.70, 0.53, 0.30, 1),
+	Color(0.24, 0.22, 0.12, 1),
+	Color(0.66, 0.76, 0.86, 1),
+]
+const COR_ASFALTO: Color = Color(0.15, 0.16, 0.19, 1)
+const COR_FAIXA: Color = Color(1.0, 0.78, 0.12, 1)
+const COR_FAIXA_BRANCA: Color = Color(0.92, 0.94, 0.95, 1)
+const COR_POSTE: Color = Color(0.93, 0.93, 0.88, 1)
+const COR_POSTE_FAIXA: Color = Color(0.95, 0.30, 0.16, 1)
 
-## Quantos chunks manter a frente e a tras do alvo.
-@export var chunks_frente: int = 3
-@export var chunks_atras: int = 2
+const COR_TRONCO: Color = Color(0.38, 0.24, 0.12, 1)
+const COR_TRONCO_SELVA: Color = Color(0.25, 0.17, 0.10, 1)
+const COR_COPA_ESCURA: Color = Color(0.08, 0.36, 0.16, 1)
+const COR_COPA: Color = Color(0.14, 0.48, 0.20, 1)
+const COR_COPA_CLARA: Color = Color(0.32, 0.66, 0.25, 1)
+const COR_COPA_SELVA_ESCURA: Color = Color(0.04, 0.29, 0.12, 1)
+const COR_COPA_SELVA: Color = Color(0.07, 0.42, 0.15, 1)
+const COR_COPA_SELVA_CLARA: Color = Color(0.18, 0.58, 0.20, 1)
+const COR_PINHEIRO: Color = Color(0.04, 0.27, 0.14, 1)
+const COR_PINHEIRO_CLARO: Color = Color(0.08, 0.38, 0.18, 1)
+const COR_NEVE: Color = Color(0.88, 0.94, 0.98, 1)
+const COR_CACTO: Color = Color(0.16, 0.55, 0.28, 1)
+const COR_PEDRA: Color = Color(0.46, 0.42, 0.36, 1)
+const COR_PEDRA_QUENTE: Color = Color(0.68, 0.42, 0.26, 1)
+const COR_PEDRA_CLARA: Color = Color(0.72, 0.65, 0.52, 1)
+const COR_GELO: Color = Color(0.50, 0.78, 0.95, 1)
+const COR_ARBUSTO: Color = Color(0.14, 0.48, 0.20, 1)
+const COR_ARBUSTO_SELVA: Color = Color(0.11, 0.52, 0.22, 1)
+const COR_ARBUSTO_SECO: Color = Color(0.62, 0.52, 0.25, 1)
+const COR_FLOR_ROSA: Color = Color(0.95, 0.30, 0.55, 1)
+const COR_FLOR_AMARELA: Color = Color(1.0, 0.82, 0.18, 1)
+const COR_FLOR_BRANCA: Color = Color(0.96, 0.96, 0.90, 1)
+const COR_FLOR_VIOLETA: Color = Color(0.62, 0.40, 0.90, 1)
+const COR_FLOR_CACTO: Color = Color(0.98, 0.38, 0.52, 1)
+
+## Quantos chunks manter a frente e a tras do alvo (reduzido para MX230).
+@export var chunks_frente: int = 4
+@export var chunks_atras: int = 1
 
 ## indice do chunk -> no Node3D gerado.
 var _chunks: Dictionary = {}
@@ -48,24 +111,48 @@ var _acumulador: float = 0.0
 # --- Recursos compartilhados (criados uma unica vez em _ready) ---
 var _material_asfalto: StandardMaterial3D
 var _material_faixa: StandardMaterial3D
+var _material_faixa_branca: StandardMaterial3D
+var _material_poste: StandardMaterial3D
+var _material_poste_faixa: StandardMaterial3D
 var _material_tronco: StandardMaterial3D
+var _material_tronco_selva: StandardMaterial3D
 var _material_copa: StandardMaterial3D
+var _material_copa_clara: StandardMaterial3D
+var _material_copa_escura: StandardMaterial3D
 var _material_copa_selva: StandardMaterial3D
-var _material_cacto: StandardMaterial3D
-var _material_pedra: StandardMaterial3D
-var _material_arbusto: StandardMaterial3D
+var _material_copa_selva_clara: StandardMaterial3D
+var _material_copa_selva_escura: StandardMaterial3D
 var _material_pinheiro: StandardMaterial3D
+var _material_pinheiro_claro: StandardMaterial3D
+var _material_neve: StandardMaterial3D
+var _material_cacto: StandardMaterial3D
+var _material_flor_cacto: StandardMaterial3D
+var _material_pedra: StandardMaterial3D
+var _material_pedra_quente: StandardMaterial3D
+var _material_pedra_clara: StandardMaterial3D
+var _material_gelo: StandardMaterial3D
+var _material_arbusto: StandardMaterial3D
+var _material_arbusto_selva: StandardMaterial3D
+var _material_arbusto_seco: StandardMaterial3D
+var _material_flor_rosa: StandardMaterial3D
+var _material_flor_amarela: StandardMaterial3D
+var _material_flor_branca: StandardMaterial3D
+var _material_flor_violeta: StandardMaterial3D
+## Materiais com cor por instancia (MultiMesh) para variacao barata.
+var _material_mm_tronco: StandardMaterial3D
+var _material_mm_folhagem: StandardMaterial3D
+var _material_mm_pedra: StandardMaterial3D
 var _materiais_chao: Array[StandardMaterial3D] = []
+var _materiais_acostamento: Array[StandardMaterial3D] = []
 
 var _mesh_chao: BoxMesh
-var _mesh_estrada: BoxMesh
-var _mesh_faixa: BoxMesh
+var _mesh_caixa: BoxMesh
 var _mesh_tronco: CylinderMesh
-var _mesh_copa: CylinderMesh
+var _mesh_esfera: SphereMesh
+var _mesh_cone: CylinderMesh
+var _mesh_pedra: SphereMesh
 var _mesh_cacto: CylinderMesh
-var _mesh_pedra: BoxMesh
-var _mesh_arbusto: SphereMesh
-var _mesh_pinheiro: CylinderMesh
+var _mesh_cacto_braco: CylinderMesh
 
 var _forma_chao: BoxShape3D
 var _forma_tronco: CylinderShape3D
@@ -80,17 +167,20 @@ func _ready() -> void:
 	_gerar_chunks_iniciais()
 
 
-## Gera os chunks iniciais ANTES do primeiro frame de fisica (de
-## Z = -40 ate Z = +200), para jogador e carro nunca cairem no vazio
-## enquanto o _process ainda nao rodou.
+## Gera os chunks iniciais ANTES do primeiro frame de fisica (chunks_atras
+## atras e chunks_frente a frente do inicio), para jogador e carro nunca
+## cairem no vazio enquanto o _process ainda nao rodou.
 func _gerar_chunks_iniciais() -> void:
-	var indice_min: int = int(floor(-40.0 / TAMANHO_CHUNK))
-	var indice_max: int = int(floor(200.0 / TAMANHO_CHUNK))
-	for indice: int in range(indice_min, indice_max + 1):
-		if not _chunks.has(indice):
-			var chunk: Node3D = _gerar_chunk(indice)
-			_chunks[indice] = chunk
-			add_child(chunk)
+	for indice: int in range(-chunks_atras, chunks_frente + 1):
+		_adicionar_chunk(indice)
+
+
+func _adicionar_chunk(indice: int) -> void:
+	if _chunks.has(indice):
+		return
+	var chunk: Node3D = _gerar_chunk(indice)
+	_chunks[indice] = chunk
+	add_child(chunk)
 
 
 func _process(delta: float) -> void:
@@ -101,10 +191,7 @@ func _process(delta: float) -> void:
 	_atualizar_chunks()
 
 
-## ------------------------------------------------------------------
-## Curva da estrada: funcao continua de Z (seno + harmnico suave).
-## ------------------------------------------------------------------
-
+## Curva da estrada: funcao continua de Z (seno + harmonico suave).
 func _x_estrada(z: float) -> float:
 	# Sem fase no segundo termo: em z = 0 a estrada passa por x = 0,
 	# alinhando o spawn do jogador/carro com o centro da pista.
@@ -118,10 +205,6 @@ func _bioma_do_chunk(indice: int) -> int:
 	return posmod(int(floor(float(indice) / float(CHUNKS_POR_BIOMA))), BIOMES.size())
 
 
-## ------------------------------------------------------------------
-## Gestao dos chunks: gera a frente, apaga o que ficou para tras.
-## ------------------------------------------------------------------
-
 func _obter_alvo() -> Node3D:
 	var carro: Node3D = get_tree().get_first_node_in_group("carro") as Node3D
 	if carro != null:
@@ -134,25 +217,19 @@ func _atualizar_chunks() -> void:
 	if alvo == null:
 		return
 	var chunk_atual: int = int(floor(alvo.global_position.z / TAMANHO_CHUNK))
-	# Gera o chunk atual (se faltar) e os chunks a frente.
-	for deslocamento: int in range(0, chunks_frente + 1):
-		var indice: int = chunk_atual + deslocamento
-		if not _chunks.has(indice):
-			var chunk: Node3D = _gerar_chunk(indice)
-			_chunks[indice] = chunk
-			add_child(chunk)
-	# Apaga os chunks muito para tras.
 	var limite_tras: int = chunk_atual - chunks_atras
+	var limite_frente: int = chunk_atual + chunks_frente
+	# Mantem exatamente a janela de chunks_atras atras e chunks_frente a frente.
+	for indice: int in range(limite_tras, limite_frente + 1):
+		_adicionar_chunk(indice)
+	# Apaga todos os chunks fora dessa janela (tanto atras quanto a frente).
 	for indice: Variant in _chunks.keys():
-		if int(indice) < limite_tras:
-			var chunk_velho: Node3D = _chunks[indice]
+		var indice_chunk: int = int(indice)
+		if indice_chunk < limite_tras or indice_chunk > limite_frente:
+			var chunk_velho: Node3D = _chunks[indice] as Node3D
 			chunk_velho.queue_free()
 			_chunks.erase(indice)
 
-
-## ------------------------------------------------------------------
-## Geracao de um chunk.
-## ------------------------------------------------------------------
 
 func _gerar_chunk(indice: int) -> Node3D:
 	var chunk := Node3D.new()
@@ -160,6 +237,7 @@ func _gerar_chunk(indice: int) -> Node3D:
 	var z_base: float = float(indice) * TAMANHO_CHUNK
 	var z_meio: float = z_base + TAMANHO_CHUNK * 0.5
 	var bioma: int = _bioma_do_chunk(indice)
+	var centro_chunk := Vector3(_x_estrada(z_meio), 0.0, z_meio)
 
 	# Chao largo com colisao (cor do bioma).
 	var chao := StaticBody3D.new()
@@ -170,10 +248,17 @@ func _gerar_chunk(indice: int) -> Node3D:
 	var malha_chao := MeshInstance3D.new()
 	malha_chao.mesh = _mesh_chao
 	malha_chao.material_override = _materiais_chao[bioma]
+	malha_chao.visibility_range_end = VISIBILIDADE_CHAO
+	malha_chao.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	chao.add_child(malha_chao)
 	chunk.add_child(chao)
 
 	# Estrada em segmentos retos que seguem a curva (encaixa com os vizinhos).
+	# Tudo que usa a mesma malha/material vira um unico MultiMeshInstance3D.
+	var acostamentos: Array[Transform3D] = []
+	var asfalto: Array[Transform3D] = []
+	var faixas_amarelas: Array[Transform3D] = []
+	var faixas_brancas: Array[Transform3D] = []
 	var comprimento_segmento: float = TAMANHO_CHUNK / float(SEGMENTOS_POR_CHUNK)
 	for segmento: int in range(SEGMENTOS_POR_CHUNK):
 		var z_inicio: float = z_base + float(segmento) * comprimento_segmento
@@ -181,25 +266,64 @@ func _gerar_chunk(indice: int) -> Node3D:
 		var x_fim: float = _x_estrada(z_inicio + comprimento_segmento)
 		var angulo: float = atan2(x_fim - x_inicio, comprimento_segmento)
 		var centro := Vector3(
-			(x_inicio + x_fim) * 0.5,
-			0.03,
-			z_inicio + comprimento_segmento * 0.5
+			(x_inicio + x_fim) * 0.5, 0.0, z_inicio + comprimento_segmento * 0.5
 		)
-		var asfalto := MeshInstance3D.new()
-		asfalto.mesh = _mesh_estrada
-		asfalto.material_override = _material_asfalto
-		asfalto.position = centro
-		asfalto.rotation.y = angulo
-		chunk.add_child(asfalto)
-		# Faixa amarela central (um traco por segmento).
-		var faixa := MeshInstance3D.new()
-		faixa.mesh = _mesh_faixa
-		faixa.material_override = _material_faixa
-		faixa.position = centro + Vector3(0.0, 0.02, 0.0)
-		faixa.rotation.y = angulo
-		chunk.add_child(faixa)
+		var rotacao := Basis(Vector3.UP, angulo)
+		acostamentos.append(Transform3D(
+			rotacao * Basis.from_scale(Vector3(
+				LARGURA_ESTRADA + LARGURA_ACOSTAMENTO, 0.04, comprimento_segmento + 0.04
+			)),
+			Vector3(centro.x, 0.012, centro.z)
+		))
+		asfalto.append(Transform3D(
+			rotacao * Basis.from_scale(Vector3(
+				LARGURA_ESTRADA, 0.06, comprimento_segmento + 0.03
+			)),
+			Vector3(centro.x, 0.03, centro.z)
+		))
+		for lado: float in [-1.0, 1.0]:
+			var deslocamento: Vector3 = rotacao * Vector3(
+				lado * (LARGURA_ESTRADA * 0.5 - 0.35), 0.0, 0.0
+			)
+			faixas_brancas.append(Transform3D(
+				rotacao * Basis.from_scale(Vector3(0.12, 0.02, comprimento_segmento + 0.02)),
+				Vector3(centro.x + deslocamento.x, 0.064, centro.z + deslocamento.z)
+			))
+		faixas_amarelas.append(Transform3D(
+			rotacao * Basis.from_scale(Vector3(0.16, 0.02, 4.2)),
+			Vector3(centro.x, 0.064, centro.z)
+		))
 
-	# Decorações do bioma (com colisao, fora da pista).
+	# Postes de beira de estrada: brancos com faixa laranja, a cada 10 m.
+	var postes: Array[Transform3D] = []
+	var faixas_poste: Array[Transform3D] = []
+	for i: int in range(4):
+		var z_poste: float = z_base + 5.0 + float(i) * ESPACO_POSTES
+		var x_poste: float = _x_estrada(z_poste)
+		var dx: float = _x_estrada(z_poste + 0.5) - _x_estrada(z_poste - 0.5)
+		var rotacao_poste := Basis(Vector3.UP, atan2(dx, 1.0))
+		for lado: float in [-1.0, 1.0]:
+			var deslocamento: Vector3 = rotacao_poste * Vector3(
+				lado * AFASTAMENTO_POSTE, 0.0, 0.0
+			)
+			var base := Vector3(x_poste + deslocamento.x, 0.0, z_poste + deslocamento.z)
+			postes.append(Transform3D(
+				rotacao_poste * Basis.from_scale(Vector3(0.13, 0.95, 0.13)),
+				base + Vector3(0.0, 0.475, 0.0)
+			))
+			faixas_poste.append(Transform3D(
+				rotacao_poste * Basis.from_scale(Vector3(0.18, 0.18, 0.18)),
+				base + Vector3(0.0, 0.76, 0.0)
+			))
+
+	_criar_multimesh(chunk, "AcostamentoMM", _mesh_caixa, _materiais_acostamento[bioma], acostamentos, centro_chunk, VISIBILIDADE_ESTRADA)
+	_criar_multimesh(chunk, "AsfaltoMM", _mesh_caixa, _material_asfalto, asfalto, centro_chunk, VISIBILIDADE_ESTRADA)
+	_criar_multimesh(chunk, "FaixaAmarelaMM", _mesh_caixa, _material_faixa, faixas_amarelas, centro_chunk, VISIBILIDADE_ESTRADA)
+	_criar_multimesh(chunk, "FaixaBrancaMM", _mesh_caixa, _material_faixa_branca, faixas_brancas, centro_chunk, VISIBILIDADE_ESTRADA)
+	_criar_multimesh(chunk, "PostesMM", _mesh_caixa, _material_poste, postes, centro_chunk, VISIBILIDADE_OBJETO_PERTO)
+	_criar_multimesh(chunk, "FaixasPostesMM", _mesh_caixa, _material_poste_faixa, faixas_poste, centro_chunk, VISIBILIDADE_OBJETO_PERTO)
+
+	# Decoracoes do bioma (com colisao perto da pista, MultiMesh longe).
 	_gerar_decoracoes(chunk, indice, z_base, bioma)
 	return chunk
 
@@ -207,81 +331,532 @@ func _gerar_chunk(indice: int) -> Node3D:
 func _gerar_decoracoes(chunk: Node3D, indice: int, z_base: float, bioma: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = indice * 7919 + 13
+	var z_meio: float = z_base + TAMANHO_CHUNK * 0.5
+	var centro_chunk := Vector3(_x_estrada(z_meio), 0.0, z_meio)
 	match BIOMES[bioma]:
 		"floresta":
-			for i: int in range(8):
-				chunk.add_child(_criar_arvore(_posicao_decoracao(rng, z_base), rng.randf_range(0.8, 1.3), _material_copa))
+			for i: int in range(6):
+				var pos_arvore: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_arvore(pos_arvore, rng.randf_range(1.0, 1.3), _material_copa, "floresta"))
+			for i: int in range(2):
+				var pos_pinheiro: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_pinheiro(pos_pinheiro, rng.randf_range(0.95, 1.2), false))
+			for i: int in range(3):
+				var pos_arbusto: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_arbusto(pos_arbusto, rng, "floresta"))
+			for i: int in range(2):
+				var pos_pedra: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_pedra(pos_pedra, rng, "floresta"))
+			_gerar_mm_folhosas(chunk, rng, z_base, centro_chunk, 38, 1.0, 1.35, "floresta")
+			_gerar_mm_pinheiros(chunk, rng, z_base, centro_chunk, 12, 0.95, 1.25, false)
+			_gerar_mm_arbustos(chunk, rng, z_base, centro_chunk, 24, "floresta")
+			_gerar_mm_pedras(chunk, rng, z_base, centro_chunk, 20, "floresta")
+			_gerar_mm_flores(chunk, rng, z_base, centro_chunk, 12, "floresta")
+			_gerar_mm_capim(chunk, rng, z_base, centro_chunk, 24, "floresta")
 		"deserto":
 			for i: int in range(4):
-				chunk.add_child(_criar_cacto(_posicao_decoracao(rng, z_base)))
+				var pos_cacto: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_cacto(pos_cacto, rng))
 			for i: int in range(3):
-				chunk.add_child(_criar_pedra(_posicao_decoracao(rng, z_base), rng))
+				var pos_pedra_deserto: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_pedra(pos_pedra_deserto, rng, "deserto"))
+			_gerar_mm_cactos(chunk, rng, z_base, centro_chunk, 22)
+			_gerar_mm_pedras(chunk, rng, z_base, centro_chunk, 30, "deserto")
+			_gerar_mm_arbustos(chunk, rng, z_base, centro_chunk, 16, "deserto")
+			_gerar_mm_capim(chunk, rng, z_base, centro_chunk, 14, "deserto")
 		"selva":
-			for i: int in range(10):
-				chunk.add_child(_criar_arvore(_posicao_decoracao(rng, z_base), rng.randf_range(1.4, 2.0), _material_copa_selva))
-			for i: int in range(6):
-				chunk.add_child(_criar_arbusto(_posicao_decoracao(rng, z_base)))
+			for i: int in range(8):
+				var pos_arvore_selva: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_arvore(pos_arvore_selva, rng.randf_range(1.35, 1.6), _material_copa_selva, "selva"))
+			for i: int in range(3):
+				var pos_arbusto_selva: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_arbusto(pos_arbusto_selva, rng, "selva"))
+			for i: int in range(2):
+				var pos_pedra_selva: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_pedra(pos_pedra_selva, rng, "selva"))
+			_gerar_mm_folhosas(chunk, rng, z_base, centro_chunk, 40, 1.35, 1.65, "selva")
+			_gerar_mm_arbustos(chunk, rng, z_base, centro_chunk, 28, "selva")
+			_gerar_mm_pedras(chunk, rng, z_base, centro_chunk, 14, "selva")
+			_gerar_mm_flores(chunk, rng, z_base, centro_chunk, 16, "selva")
+			_gerar_mm_capim(chunk, rng, z_base, centro_chunk, 20, "selva")
 		"neve":
 			for i: int in range(8):
-				chunk.add_child(_criar_pinheiro(_posicao_decoracao(rng, z_base)))
+				var pos_pinheiro_neve: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_pinheiro(pos_pinheiro_neve, rng.randf_range(1.0, 1.25), true))
+			for i: int in range(3):
+				var pos_gelo: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				chunk.add_child(_criar_pedra(pos_gelo, rng, "neve"))
+			_gerar_mm_pinheiros(chunk, rng, z_base, centro_chunk, 42, 1.0, 1.3, true)
+			_gerar_mm_pedras(chunk, rng, z_base, centro_chunk, 24, "neve")
 
 
-## Posicao X/Z aleatoria fora da pista, dentro do chunk.
-func _posicao_decoracao(rng: RandomNumberGenerator, z_base: float) -> Vector3:
+## Posicao X/Z aleatoria em um dos dois lados da estrada, dentro do chunk.
+func _posicao_decoracao(rng: RandomNumberGenerator, z_base: float, afastamento_min: float, afastamento_max: float) -> Vector3:
 	var z: float = z_base + rng.randf_range(1.0, TAMANHO_CHUNK - 1.0)
 	var lado: float = 1.0 if rng.randf() < 0.5 else -1.0
-	var afastamento: float = rng.randf_range(7.0, 25.0)
+	var afastamento: float = rng.randf_range(afastamento_min, afastamento_max)
 	return Vector3(_x_estrada(z) + lado * afastamento, 0.0, z)
 
 
-## Arvore: StaticBody3D com colisao no tronco + tronco marrom e copa em cone.
-func _criar_arvore(posicao: Vector3, escala: float, material_copa: StandardMaterial3D) -> StaticBody3D:
+## Cria um MultiMeshInstance3D com transformacoes em espaco de mundo (relativas
+## ao centro do chunk). Cores opcionais variam cada instancia sem trocar material.
+func _criar_multimesh(pai: Node3D, nome: String, malha: Mesh, material: Material, transformacoes: Array[Transform3D], centro_chunk: Vector3, alcance_visibilidade: float, cores: Array = [], projeta_sombra: bool = false) -> void:
+	if transformacoes.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = malha
+	# use_colors precisa ser definido antes de instance_count (exigencia do MultiMesh).
+	multimesh.use_colors = not cores.is_empty()
+	multimesh.instance_count = transformacoes.size()
+	for i: int in range(transformacoes.size()):
+		var xform: Transform3D = transformacoes[i]
+		xform.origin -= centro_chunk
+		multimesh.set_instance_transform(i, xform)
+		if multimesh.use_colors and i < cores.size():
+			multimesh.set_instance_color(i, cores[i] as Color)
+	var instancia := MultiMeshInstance3D.new()
+	instancia.name = nome
+	instancia.multimesh = multimesh
+	instancia.material_override = material
+	instancia.position = centro_chunk
+	instancia.visibility_range_end = alcance_visibilidade
+	instancia.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_ON if projeta_sombra
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	pai.add_child(instancia)
+
+
+func _variar_cor(cor: Color, rng: RandomNumberGenerator, variacao: float) -> Color:
+	var fator: float = 1.0 + rng.randf_range(-variacao, variacao)
+	return Color(
+		clampf(cor.r * fator, 0.0, 1.0),
+		clampf(cor.g * fator, 0.0, 1.0),
+		clampf(cor.b * fator, 0.0, 1.0),
+		cor.a
+	)
+
+
+func _cores_copa(tema: String) -> Array[Color]:
+	if tema == "selva":
+		return [COR_COPA_SELVA_ESCURA, COR_COPA_SELVA, COR_COPA_SELVA_CLARA]
+	return [COR_COPA_ESCURA, COR_COPA, COR_COPA_CLARA]
+
+
+func _cor_pedra(tema: String, rng: RandomNumberGenerator) -> Color:
+	match tema:
+		"deserto":
+			var escolha: int = rng.randi_range(0, 2)
+			if escolha == 0:
+				return COR_PEDRA_QUENTE
+			if escolha == 1:
+				return COR_PEDRA_CLARA
+			return COR_PEDRA
+		"neve":
+			var escolha_gelo: int = rng.randi_range(0, 2)
+			if escolha_gelo == 0:
+				return COR_GELO
+			if escolha_gelo == 1:
+				return Color(0.78, 0.90, 0.98, 1.0)
+			return COR_PEDRA_CLARA
+		"selva":
+			return COR_PEDRA_QUENTE if rng.randf() < 0.35 else COR_PEDRA
+		_:
+			return COR_PEDRA_CLARA if rng.randf() < 0.25 else COR_PEDRA
+
+
+## Folhosas distantes: 2 draw calls por chunk (troncos e 3 camadas de copa
+## compartilhando a mesma esfera de baixa contagem, com cor por instancia).
+func _gerar_mm_folhosas(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, escala_min: float, escala_max: float, tema: String) -> void:
+	var troncos: Array[Transform3D] = []
+	var copas: Array[Transform3D] = []
+	var cores_tronco: Array[Color] = []
+	var cores_copa: Array[Color] = []
+	var cor_tronco: Color = COR_TRONCO_SELVA if tema == "selva" else COR_TRONCO
+	var paleta: Array[Color] = _cores_copa(tema)
+	var dimensoes: Array[Vector3] = [FOLHOSA_BAIXA, FOLHOSA_MEDIA, FOLHOSA_TOPO]
+	var alturas: Array[float] = [FOLHOSA_BAIXA_Y, FOLHOSA_MEDIA_Y, FOLHOSA_TOPO_Y]
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_COLISAO, AFASTAMENTO_MAX)
+		var s: float = rng.randf_range(escala_min, escala_max) * ESCALA_BASE_ARVORE
+		var rotacao := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		troncos.append(Transform3D(
+			rotacao * Basis.from_scale(Vector3(s, s, s)),
+			pos + Vector3(0.0, 1.1 * s, 0.0)
+		))
+		cores_tronco.append(_variar_cor(cor_tronco, rng, 0.12))
+		for camada: int in range(3):
+			var dim: Vector3 = dimensoes[camada]
+			copas.append(Transform3D(
+				rotacao * Basis.from_scale(Vector3(dim.x * s, dim.y * s, dim.z * s)),
+				pos + Vector3(0.0, alturas[camada] * s, 0.0)
+			))
+			cores_copa.append(_variar_cor(paleta[camada], rng, 0.10))
+	_criar_multimesh(pai, "FolhosasTroncosMM", _mesh_tronco, _material_mm_tronco, troncos, centro_chunk, VISIBILIDADE_VEGETACAO, cores_tronco)
+	_criar_multimesh(pai, "FolhosasCopasMM", _mesh_esfera, _material_mm_folhagem, copas, centro_chunk, VISIBILIDADE_VEGETACAO, cores_copa)
+
+
+## Pinheiros distantes: tronco + copas verdes (1 MultiMesh) + neve (1 MultiMesh).
+func _gerar_mm_pinheiros(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, escala_min: float, escala_max: float, com_neve: bool) -> void:
+	var troncos: Array[Transform3D] = []
+	var verdes: Array[Transform3D] = []
+	var neves: Array[Transform3D] = []
+	var cores_tronco: Array[Color] = []
+	var cores_verde: Array[Color] = []
+	var cor_tronco: Color = Color(0.33, 0.25, 0.20, 1.0) if com_neve else COR_TRONCO
+	var paleta_verde: Array[Color] = [COR_PINHEIRO, COR_PINHEIRO_CLARO, COR_PINHEIRO_CLARO]
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_COLISAO, AFASTAMENTO_MAX)
+		var s: float = rng.randf_range(escala_min, escala_max) * ESCALA_BASE_PINHEIRO
+		var rotacao := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		troncos.append(Transform3D(
+			rotacao * Basis.from_scale(Vector3(s, s, s)),
+			pos + Vector3(0.0, 1.1 * s, 0.0)
+		))
+		cores_tronco.append(_variar_cor(cor_tronco, rng, 0.12))
+		if com_neve:
+			var tiers_verdes: Array[Vector3] = [PINHEIRO_BAIXO, PINHEIRO_MEDIO]
+			for camada: int in range(tiers_verdes.size()):
+				var tier: Vector3 = tiers_verdes[camada]
+				verdes.append(Transform3D(
+					rotacao * Basis.from_scale(Vector3(tier.x * s, tier.y * s, tier.x * s)),
+					pos + Vector3(0.0, (tier.z + tier.y * 0.5) * s, 0.0)
+				))
+				cores_verde.append(_variar_cor(paleta_verde[camada], rng, 0.10))
+			var tiers_neve: Array[Vector3] = [PINHEIRO_TOPO, NEVE_BAIXA, NEVE_MEDIA]
+			for tier_neve: Vector3 in tiers_neve:
+				neves.append(Transform3D(
+					rotacao * Basis.from_scale(Vector3(tier_neve.x * s, tier_neve.y * s, tier_neve.x * s)),
+					pos + Vector3(0.0, (tier_neve.z + tier_neve.y * 0.5) * s, 0.0)
+				))
+		else:
+			var tiers: Array[Vector3] = [PINHEIRO_BAIXO, PINHEIRO_MEDIO, PINHEIRO_TOPO]
+			for camada: int in range(tiers.size()):
+				var tier: Vector3 = tiers[camada]
+				verdes.append(Transform3D(
+					rotacao * Basis.from_scale(Vector3(tier.x * s, tier.y * s, tier.x * s)),
+					pos + Vector3(0.0, (tier.z + tier.y * 0.5) * s, 0.0)
+				))
+				cores_verde.append(_variar_cor(paleta_verde[camada], rng, 0.10))
+	_criar_multimesh(pai, "PinheirosTroncosMM", _mesh_tronco, _material_mm_tronco, troncos, centro_chunk, VISIBILIDADE_VEGETACAO, cores_tronco)
+	_criar_multimesh(pai, "PinheirosCopasMM", _mesh_cone, _material_mm_folhagem, verdes, centro_chunk, VISIBILIDADE_VEGETACAO, cores_verde)
+	_criar_multimesh(pai, "PinheirosNeveMM", _mesh_cone, _material_neve, neves, centro_chunk, VISIBILIDADE_VEGETACAO)
+
+
+## Arbustos distantes em um unico MultiMesh (2 lobos por arbusto). Na selva e
+## na floresta, alguns viram arbustos floridos rosas/amarelos/violetas.
+func _gerar_mm_arbustos(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	var transformacoes: Array[Transform3D] = []
+	var cores: Array[Color] = []
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_MAX)
+		var cor_base: Color = COR_ARBUSTO
+		if tema == "deserto":
+			cor_base = COR_ARBUSTO_SECO
+		elif tema == "selva":
+			cor_base = COR_ARBUSTO_SELVA
+		if tema != "deserto" and rng.randf() < 0.22:
+			var flores: Array[Color] = [COR_FLOR_ROSA, COR_FLOR_AMARELA, COR_FLOR_VIOLETA]
+			cor_base = flores[rng.randi_range(0, flores.size() - 1)]
+		var s: float = rng.randf_range(0.75, 1.35)
+		transformacoes.append(Transform3D(
+			Basis.from_scale(Vector3(1.15 * s, 0.85 * s, 1.15 * s)),
+			pos + Vector3(0.0, 0.42 * s, 0.0)
+		))
+		cores.append(_variar_cor(cor_base, rng, 0.09))
+		var s2: float = s * rng.randf_range(0.55, 0.75)
+		transformacoes.append(Transform3D(
+			Basis.from_scale(Vector3(1.10 * s2, 0.80 * s2, 1.10 * s2)),
+			pos + Vector3(rng.randf_range(-0.45, 0.45), 0.58 * s, rng.randf_range(-0.45, 0.45))
+		))
+		cores.append(_variar_cor(cor_base, rng, 0.14))
+	_criar_multimesh(pai, "ArbustosMM", _mesh_esfera, _material_mm_folhagem, transformacoes, centro_chunk, VISIBILIDADE_VEGETACAO, cores)
+
+
+## Pedras distantes em um MultiMesh, com paleta terrosa, quente, gelo ou cinza.
+func _gerar_mm_pedras(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	var transformacoes: Array[Transform3D] = []
+	var cores: Array[Color] = []
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_MAX)
+		var sx: float = rng.randf_range(0.7, 1.6)
+		var sy: float = rng.randf_range(0.55, 1.1)
+		var sz: float = rng.randf_range(0.7, 1.6)
+		var rotacao := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		transformacoes.append(Transform3D(
+			rotacao * Basis.from_scale(Vector3(sx, sy, sz)),
+			pos + Vector3(0.0, sy * 0.42, 0.0)
+		))
+		cores.append(_variar_cor(_cor_pedra(tema, rng), rng, 0.08))
+	_criar_multimesh(pai, "PedrasMM", _mesh_pedra, _material_mm_pedra, transformacoes, centro_chunk, VISIBILIDADE_VEGETACAO, cores)
+
+
+## Flores silvestres: pequenas esferas coloridas em grupos de 3 a 5.
+func _gerar_mm_flores(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	var grupo_rosa: Array[Transform3D] = []
+	var grupo_amarelo: Array[Transform3D] = []
+	var grupo_extra: Array[Transform3D] = []
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.0, 55.0)
+		var escolha: int = rng.randi_range(0, 2)
+		var destino: Array[Transform3D] = grupo_rosa
+		if escolha == 1:
+			destino = grupo_amarelo
+		elif escolha == 2:
+			destino = grupo_extra
+		var petalas: int = rng.randi_range(3, 5)
+		for j: int in range(petalas):
+			var tamanho: float = rng.randf_range(0.22, 0.34)
+			destino.append(Transform3D(
+				Basis.from_scale(Vector3(tamanho, tamanho * 1.15, tamanho)),
+				pos + Vector3(
+					rng.randf_range(-0.45, 0.45),
+					rng.randf_range(0.18, 0.38),
+					rng.randf_range(-0.45, 0.45)
+				)
+			))
+	var material_extra: StandardMaterial3D = _material_flor_violeta
+	if tema != "selva":
+		material_extra = _material_flor_branca
+	_criar_multimesh(pai, "FloresRosaMM", _mesh_esfera, _material_flor_rosa, grupo_rosa, centro_chunk, VISIBILIDADE_DETALHE)
+	_criar_multimesh(pai, "FloresAmarelasMM", _mesh_esfera, _material_flor_amarela, grupo_amarelo, centro_chunk, VISIBILIDADE_DETALHE)
+	_criar_multimesh(pai, "FloresExtraMM", _mesh_esfera, material_extra, grupo_extra, centro_chunk, VISIBILIDADE_DETALHE)
+
+
+## Capim/arbustos rasteiros: 3 cones finos por touceira, 1 draw call por chunk.
+func _gerar_mm_capim(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int, tema: String) -> void:
+	var paleta: Array[Color] = [COR_COPA_CLARA, COR_COPA]
+	if tema == "deserto":
+		paleta = [Color(0.72, 0.60, 0.30, 1.0), Color(0.58, 0.50, 0.24, 1.0)]
+	elif tema == "selva":
+		paleta = [COR_COPA_SELVA_CLARA, COR_COPA_SELVA]
+	var transformacoes: Array[Transform3D] = []
+	var cores: Array[Color] = []
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.0, 70.0)
+		for j: int in range(3):
+			var altura: float = rng.randf_range(0.45, 0.85)
+			var raio: float = rng.randf_range(0.10, 0.16)
+			var inclinacao := (
+				Basis(Vector3(1.0, 0.0, 0.0), rng.randf_range(-0.18, 0.18))
+				* Basis(Vector3(0.0, 0.0, 1.0), rng.randf_range(-0.18, 0.18))
+			)
+			transformacoes.append(Transform3D(
+				inclinacao * Basis.from_scale(Vector3(raio, altura, raio)),
+				pos + Vector3(
+					rng.randf_range(-0.28, 0.28), altura * 0.5, rng.randf_range(-0.28, 0.28)
+				)
+			))
+			cores.append(_variar_cor(paleta[rng.randi_range(0, paleta.size() - 1)], rng, 0.12))
+	_criar_multimesh(pai, "CapimMM", _mesh_cone, _material_mm_folhagem, transformacoes, centro_chunk, VISIBILIDADE_DETALHE, cores)
+
+
+## Cactos distantes: corpo, bracos e flor rosa/amarela em 3 draw calls.
+func _gerar_mm_cactos(pai: Node3D, rng: RandomNumberGenerator, z_base: float, centro_chunk: Vector3, quantidade: int) -> void:
+	var corpos: Array[Transform3D] = []
+	var bracos: Array[Transform3D] = []
+	var flores: Array[Transform3D] = []
+	var cores_flor: Array[Color] = []
+	for i: int in range(quantidade):
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_MAX)
+		var s: float = rng.randf_range(0.8, 1.15)
+		var rotacao := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+		corpos.append(Transform3D(
+			rotacao * Basis.from_scale(Vector3(s, s, s)),
+			pos + Vector3(0.0, 1.3 * s, 0.0)
+		))
+		for lado: float in [-1.0, 1.0]:
+			if rng.randf() < 0.18:
+				continue
+			var giro_braco := Basis(Vector3(0.0, 0.0, 1.0), lado * PI * 0.5)
+			bracos.append(Transform3D(
+				giro_braco * Basis.from_scale(Vector3(s * 0.9, s * 0.85, s * 0.9)),
+				pos + Vector3(lado * 0.43 * s, 1.45 * s, 0.0)
+			))
+			bracos.append(Transform3D(
+				Basis.from_scale(Vector3(s * 0.9, s * 1.1, s * 0.9)),
+				pos + Vector3(lado * 0.85 * s, 1.85 * s, 0.0)
+			))
+		flores.append(Transform3D(
+			Basis.from_scale(Vector3(0.44 * s, 0.30 * s, 0.44 * s)),
+			pos + Vector3(0.0, 2.62 * s, 0.0)
+		))
+		var cor_flor: Color = COR_FLOR_AMARELA if rng.randf() < 0.35 else COR_FLOR_CACTO
+		cores_flor.append(_variar_cor(cor_flor, rng, 0.06))
+	_criar_multimesh(pai, "CactosMM", _mesh_cacto, _material_cacto, corpos, centro_chunk, VISIBILIDADE_VEGETACAO)
+	_criar_multimesh(pai, "CactosBracosMM", _mesh_cacto_braco, _material_cacto, bracos, centro_chunk, VISIBILIDADE_VEGETACAO)
+	_criar_multimesh(pai, "CactosFloresMM", _mesh_esfera, _material_mm_folhagem, flores, centro_chunk, VISIBILIDADE_VEGETACAO, cores_flor)
+
+
+func _adicionar_malha(pai: Node3D, malha: Mesh, material: Material, posicao: Vector3, escala_malha: Vector3, alcance: float, projeta_sombra: bool, rotacao: Basis = Basis.IDENTITY) -> MeshInstance3D:
+	var instancia := MeshInstance3D.new()
+	instancia.mesh = malha
+	instancia.material_override = material
+	instancia.transform = Transform3D(rotacao * Basis.from_scale(escala_malha), posicao)
+	instancia.visibility_range_end = alcance
+	if not projeta_sombra:
+		instancia.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pai.add_child(instancia)
+	return instancia
+
+
+func _adicionar_cone(pai: Node3D, tier: Vector3, material: Material, escala_final: float, projeta_sombra: bool) -> MeshInstance3D:
+	return _adicionar_malha(
+		pai,
+		_mesh_cone,
+		material,
+		Vector3(0.0, (tier.z + tier.y * 0.5) * escala_final, 0.0),
+		Vector3(tier.x * escala_final, tier.y * escala_final, tier.x * escala_final),
+		VISIBILIDADE_OBJETO_PERTO,
+		projeta_sombra
+	)
+
+
+func _materiais_folhosa(tema: String) -> Array[StandardMaterial3D]:
+	if tema == "selva":
+		return [
+			_material_copa_selva_escura, _material_copa_selva,
+			_material_copa_selva_clara, _material_tronco_selva
+		]
+	return [_material_copa_escura, _material_copa, _material_copa_clara, _material_tronco]
+
+
+## Arvore folhosa: StaticBody3D com colisao no tronco, tronco cilindrico e copa
+## em 3 camadas de esferas achatadas (verde escuro -> medio -> claro).
+func _criar_arvore(posicao: Vector3, escala: float, material_copa: StandardMaterial3D = null, tema: String = "floresta") -> StaticBody3D:
+	if tema == "floresta" and material_copa == _material_copa_selva:
+		tema = "selva"
 	var corpo := StaticBody3D.new()
 	corpo.position = posicao
-	corpo.scale = Vector3(escala, escala, escala)
+	var escala_final: float = escala * ESCALA_BASE_ARVORE
+	var forma_tronco := CylinderShape3D.new()
+	forma_tronco.radius = _forma_tronco.radius * escala_final
+	forma_tronco.height = _forma_tronco.height * escala_final
 	var colisao := CollisionShape3D.new()
-	colisao.shape = _forma_tronco
-	colisao.position = Vector3(0.0, 1.0, 0.0)
+	colisao.shape = forma_tronco
+	colisao.position = Vector3(0.0, 1.1 * escala_final, 0.0)
 	corpo.add_child(colisao)
-	var tronco := MeshInstance3D.new()
-	tronco.mesh = _mesh_tronco
-	tronco.material_override = _material_tronco
-	tronco.position = Vector3(0.0, 1.0, 0.0)
-	corpo.add_child(tronco)
-	var copa := MeshInstance3D.new()
-	copa.mesh = _mesh_copa
-	copa.material_override = material_copa
-	copa.position = Vector3(0.0, 3.3, 0.0)
-	corpo.add_child(copa)
+	var materiais: Array[StandardMaterial3D] = _materiais_folhosa(tema)
+	_adicionar_malha(
+		corpo, _mesh_tronco, materiais[3],
+		Vector3(0.0, 1.1 * escala_final, 0.0),
+		Vector3(escala_final, escala_final, escala_final),
+		VISIBILIDADE_OBJETO_PERTO, true
+	)
+	# So a camada baixa projeta sombra; as de cima ficam dentro dela e economizam GPU.
+	_adicionar_malha(
+		corpo, _mesh_esfera, materiais[0],
+		Vector3(0.0, FOLHOSA_BAIXA_Y * escala_final, 0.0),
+		FOLHOSA_BAIXA * escala_final,
+		VISIBILIDADE_OBJETO_PERTO, true
+	)
+	_adicionar_malha(
+		corpo, _mesh_esfera, materiais[1],
+		Vector3(0.0, FOLHOSA_MEDIA_Y * escala_final, 0.0),
+		FOLHOSA_MEDIA * escala_final,
+		VISIBILIDADE_OBJETO_PERTO, false
+	)
+	_adicionar_malha(
+		corpo, _mesh_esfera, materiais[2],
+		Vector3(0.0, FOLHOSA_TOPO_Y * escala_final, 0.0),
+		FOLHOSA_TOPO * escala_final,
+		VISIBILIDADE_OBJETO_PERTO, false
+	)
 	return corpo
 
 
-## Cacto verde com dois bracos (apenas o tronco tem colisao).
-func _criar_cacto(posicao: Vector3) -> StaticBody3D:
+## Pinheiro: tronco + 3 tiers de cone. Com neve, o topo e duas capas ficam brancos.
+func _criar_pinheiro(posicao: Vector3, escala: float = 1.0, com_neve: bool = true) -> StaticBody3D:
 	var corpo := StaticBody3D.new()
 	corpo.position = posicao
+	var escala_final: float = escala * ESCALA_BASE_PINHEIRO
+	var forma_pinheiro := CylinderShape3D.new()
+	forma_pinheiro.radius = _forma_pinheiro.radius * escala_final
+	forma_pinheiro.height = _forma_pinheiro.height * escala_final
+	var colisao := CollisionShape3D.new()
+	colisao.shape = forma_pinheiro
+	colisao.position = Vector3(0.0, 1.6 * escala_final, 0.0)
+	corpo.add_child(colisao)
+	var material_tronco: StandardMaterial3D = _material_tronco
+	_adicionar_malha(
+		corpo, _mesh_tronco, material_tronco,
+		Vector3(0.0, 1.1 * escala_final, 0.0),
+		Vector3(escala_final, escala_final, escala_final),
+		VISIBILIDADE_OBJETO_PERTO, true
+	)
+	_adicionar_cone(corpo, PINHEIRO_BAIXO, _material_pinheiro, escala_final, true)
+	_adicionar_cone(corpo, PINHEIRO_MEDIO, _material_pinheiro_claro, escala_final, false)
+	if com_neve:
+		_adicionar_cone(corpo, PINHEIRO_TOPO, _material_neve, escala_final, false)
+		_adicionar_cone(corpo, NEVE_BAIXA, _material_neve, escala_final, false)
+		_adicionar_cone(corpo, NEVE_MEDIA, _material_neve, escala_final, false)
+	else:
+		_adicionar_cone(corpo, PINHEIRO_TOPO, _material_pinheiro_claro, escala_final, false)
+	return corpo
+
+
+## Cacto com tronco, dois bracos em L e flor colorida no topo (colisao so no tronco).
+func _criar_cacto(posicao: Vector3, rng: RandomNumberGenerator) -> StaticBody3D:
+	var corpo := StaticBody3D.new()
+	corpo.position = posicao
+	var s: float = rng.randf_range(0.85, 1.15)
 	var colisao := CollisionShape3D.new()
 	colisao.shape = _forma_cacto
-	colisao.position = Vector3(0.0, 1.1, 0.0)
+	colisao.position = Vector3(0.0, 1.3 * s, 0.0)
+	colisao.scale = Vector3(s, s, s)
 	corpo.add_child(colisao)
-	var tronco := MeshInstance3D.new()
-	tronco.mesh = _mesh_cacto
-	tronco.material_override = _material_cacto
-	tronco.position = Vector3(0.0, 1.1, 0.0)
-	corpo.add_child(tronco)
+	_adicionar_malha(
+		corpo, _mesh_cacto, _material_cacto,
+		Vector3(0.0, 1.3 * s, 0.0),
+		Vector3(s, s, s),
+		VISIBILIDADE_OBJETO_PERTO, true
+	)
 	for lado: float in [-1.0, 1.0]:
-		var braco := MeshInstance3D.new()
-		braco.mesh = _mesh_cacto
-		braco.material_override = _material_cacto
-		braco.scale = Vector3(0.5, 0.4, 0.5)
-		braco.position = Vector3(lado * 0.35, 1.3, 0.0)
-		braco.rotation.z = lado * -0.6
-		corpo.add_child(braco)
+		var giro_braco := Basis(Vector3(0.0, 0.0, 1.0), lado * PI * 0.5)
+		_adicionar_malha(
+			corpo, _mesh_cacto_braco, _material_cacto,
+			Vector3(lado * 0.43 * s, 1.45 * s, 0.0),
+			Vector3(s * 0.9, s * 0.85, s * 0.9),
+			VISIBILIDADE_OBJETO_PERTO, false, giro_braco
+		)
+		_adicionar_malha(
+			corpo, _mesh_cacto_braco, _material_cacto,
+			Vector3(lado * 0.85 * s, 1.85 * s, 0.0),
+			Vector3(s * 0.9, s * 1.1, s * 0.9),
+			VISIBILIDADE_OBJETO_PERTO, false
+		)
+	var material_flor: StandardMaterial3D = _material_flor_cacto
+	if rng.randf() < 0.35:
+		material_flor = _material_flor_amarela
+	_adicionar_malha(
+		corpo, _mesh_esfera, material_flor,
+		Vector3(0.0, 2.62 * s, 0.0),
+		Vector3(0.44 * s, 0.30 * s, 0.44 * s),
+		VISIBILIDADE_OBJETO_PERTO, false
+	)
 	return corpo
 
 
-## Pedra marrom/cinza com colisao de caixa.
-func _criar_pedra(posicao: Vector3, rng: RandomNumberGenerator) -> StaticBody3D:
+func _material_pedra_do_tema(tema: String, rng: RandomNumberGenerator) -> StandardMaterial3D:
+	match tema:
+		"deserto":
+			var escolha: int = rng.randi_range(0, 2)
+			if escolha == 0:
+				return _material_pedra_quente
+			if escolha == 1:
+				return _material_pedra_clara
+			return _material_pedra
+		"neve":
+			return _material_gelo if rng.randf() < 0.65 else _material_pedra_clara
+		"selva":
+			return _material_pedra_quente if rng.randf() < 0.35 else _material_pedra
+		_:
+			return _material_pedra_clara if rng.randf() < 0.25 else _material_pedra
+
+
+## Pedra baixa e arredondada com colisao de caixa; cor conforme o bioma.
+func _criar_pedra(posicao: Vector3, rng: RandomNumberGenerator, tema: String = "floresta") -> StaticBody3D:
 	var corpo := StaticBody3D.new()
 	corpo.position = posicao
 	corpo.rotation.y = rng.randf_range(0.0, TAU)
@@ -289,120 +864,173 @@ func _criar_pedra(posicao: Vector3, rng: RandomNumberGenerator) -> StaticBody3D:
 	colisao.shape = _forma_pedra
 	colisao.position = Vector3(0.0, 0.35, 0.0)
 	corpo.add_child(colisao)
-	var malha := MeshInstance3D.new()
-	malha.mesh = _mesh_pedra
-	malha.material_override = _material_pedra
-	malha.position = Vector3(0.0, 0.35, 0.0)
-	malha.scale = Vector3(rng.randf_range(0.7, 1.3), rng.randf_range(0.6, 1.0), rng.randf_range(0.7, 1.3))
-	corpo.add_child(malha)
+	var sx: float = rng.randf_range(0.8, 1.4)
+	var sy: float = rng.randf_range(0.65, 1.05)
+	var sz: float = rng.randf_range(0.8, 1.4)
+	_adicionar_malha(
+		corpo, _mesh_pedra, _material_pedra_do_tema(tema, rng),
+		Vector3(0.0, sy * 0.42, 0.0),
+		Vector3(sx, sy, sz),
+		VISIBILIDADE_OBJETO_PERTO, false
+	)
 	return corpo
 
 
-## Arbusto verde baixo com colisao.
-func _criar_arbusto(posicao: Vector3) -> StaticBody3D:
+## Arbusto com 2 lobos e pequenas flores coloridas (mais flores na selva).
+func _criar_arbusto(posicao: Vector3, rng: RandomNumberGenerator, tema: String = "floresta") -> StaticBody3D:
 	var corpo := StaticBody3D.new()
 	corpo.position = posicao
 	var colisao := CollisionShape3D.new()
 	colisao.shape = _forma_arbusto
 	colisao.position = Vector3(0.0, 0.5, 0.0)
 	corpo.add_child(colisao)
-	var malha := MeshInstance3D.new()
-	malha.mesh = _mesh_arbusto
-	malha.material_override = _material_arbusto
-	malha.position = Vector3(0.0, 0.5, 0.0)
-	malha.scale = Vector3(1.0, 0.8, 1.0)
-	corpo.add_child(malha)
+	var s: float = rng.randf_range(0.85, 1.25)
+	var material_folha: StandardMaterial3D = _material_arbusto_selva if tema == "selva" else _material_arbusto
+	_adicionar_malha(
+		corpo, _mesh_esfera, material_folha,
+		Vector3(0.0, 0.42 * s, 0.0),
+		Vector3(1.15 * s, 0.85 * s, 1.15 * s),
+		VISIBILIDADE_OBJETO_PERTO, false
+	)
+	var s2: float = s * rng.randf_range(0.6, 0.78)
+	_adicionar_malha(
+		corpo, _mesh_esfera, material_folha,
+		Vector3(rng.randf_range(-0.4, 0.4), 0.58 * s, rng.randf_range(-0.4, 0.4)),
+		Vector3(1.10 * s2, 0.80 * s2, 1.10 * s2),
+		VISIBILIDADE_OBJETO_PERTO, false
+	)
+	if tema == "selva" or rng.randf() < 0.5:
+		var flores: Array[StandardMaterial3D] = [
+			_material_flor_rosa, _material_flor_amarela, _material_flor_violeta
+		]
+		if tema != "selva":
+			flores[2] = _material_flor_branca
+		var material_flor: StandardMaterial3D = flores[rng.randi_range(0, 2)]
+		var quantidade_flores: int = 3 if tema == "selva" else 2
+		var posicoes_flores: Array[Vector3] = [
+			Vector3(-0.35, 0.72, 0.22),
+			Vector3(0.30, 0.80, -0.12),
+			Vector3(0.05, 0.92, 0.16),
+		]
+		for i: int in range(quantidade_flores):
+			var tamanho: float = rng.randf_range(0.20, 0.28)
+			_adicionar_malha(
+				corpo, _mesh_esfera, material_flor,
+				posicoes_flores[i] * s,
+				Vector3(tamanho, tamanho, tamanho),
+				VISIBILIDADE_OBJETO_PERTO, false
+			)
 	return corpo
 
 
-## Pinheiro escuro (cone alto) com colisao.
-func _criar_pinheiro(posicao: Vector3) -> StaticBody3D:
-	var corpo := StaticBody3D.new()
-	corpo.position = posicao
-	var colisao := CollisionShape3D.new()
-	colisao.shape = _forma_pinheiro
-	colisao.position = Vector3(0.0, 1.6, 0.0)
-	corpo.add_child(colisao)
-	var pinheiro := MeshInstance3D.new()
-	pinheiro.mesh = _mesh_pinheiro
-	pinheiro.material_override = _material_pinheiro
-	pinheiro.position = Vector3(0.0, 1.6, 0.0)
-	corpo.add_child(pinheiro)
-	return corpo
-
-
-## ------------------------------------------------------------------
 ## Criacao unica de todos os recursos compartilhados.
-## ------------------------------------------------------------------
-
 func _construir_recursos() -> void:
 	_materiais_chao.clear()
 	for cor: Color in COR_CHAO:
-		var material := _criar_material(cor)
-		_materiais_chao.append(material)
-	_material_asfalto = _criar_material(COR_ASFALTO)
-	_material_faixa = _criar_material(COR_FAIXA)
-	_material_tronco = _criar_material(COR_TRONCO)
-	_material_copa = _criar_material(COR_COPA)
-	_material_copa_selva = _criar_material(COR_COPA_SELVA)
-	_material_cacto = _criar_material(COR_CACTO)
-	_material_pedra = _criar_material(COR_PEDRA)
-	_material_arbusto = _criar_material(COR_ARBUSTO)
-	_material_pinheiro = _criar_material(COR_PINHEIRO)
+		_materiais_chao.append(_criar_material(cor, 0.95))
+	_materiais_acostamento.clear()
+	for cor: Color in COR_ACOSTAMENTO:
+		_materiais_acostamento.append(_criar_material(cor, 0.95))
+
+	_material_asfalto = _criar_material(COR_ASFALTO, 0.9)
+	_material_faixa = _criar_material(COR_FAIXA, 0.7)
+	_material_faixa_branca = _criar_material(COR_FAIXA_BRANCA, 0.75)
+	_material_poste = _criar_material(COR_POSTE, 0.8)
+	_material_poste_faixa = _criar_material(COR_POSTE_FAIXA, 0.65)
+
+	_material_tronco = _criar_material(COR_TRONCO, 0.95)
+	_material_tronco_selva = _criar_material(COR_TRONCO_SELVA, 0.95)
+	_material_copa = _criar_material(COR_COPA, 0.9)
+	_material_copa_clara = _criar_material(COR_COPA_CLARA, 0.9)
+	_material_copa_escura = _criar_material(COR_COPA_ESCURA, 0.9)
+	_material_copa_selva = _criar_material(COR_COPA_SELVA, 0.9)
+	_material_copa_selva_clara = _criar_material(COR_COPA_SELVA_CLARA, 0.9)
+	_material_copa_selva_escura = _criar_material(COR_COPA_SELVA_ESCURA, 0.9)
+	_material_pinheiro = _criar_material(COR_PINHEIRO, 0.9)
+	_material_pinheiro_claro = _criar_material(COR_PINHEIRO_CLARO, 0.9)
+	_material_neve = _criar_material(COR_NEVE, 0.85)
+	_material_cacto = _criar_material(COR_CACTO, 0.88)
+	_material_flor_cacto = _criar_material(COR_FLOR_CACTO, 0.8)
+	_material_pedra = _criar_material(COR_PEDRA, 0.95)
+	_material_pedra_quente = _criar_material(COR_PEDRA_QUENTE, 0.95)
+	_material_pedra_clara = _criar_material(COR_PEDRA_CLARA, 0.95)
+	_material_gelo = _criar_material(COR_GELO, 0.35)
+	_material_arbusto = _criar_material(COR_ARBUSTO, 0.9)
+	_material_arbusto_selva = _criar_material(COR_ARBUSTO_SELVA, 0.9)
+	_material_arbusto_seco = _criar_material(COR_ARBUSTO_SECO, 0.95)
+	_material_flor_rosa = _criar_material(COR_FLOR_ROSA, 0.8)
+	_material_flor_amarela = _criar_material(COR_FLOR_AMARELA, 0.8)
+	_material_flor_branca = _criar_material(COR_FLOR_BRANCA, 0.8)
+	_material_flor_violeta = _criar_material(COR_FLOR_VIOLETA, 0.8)
+
+	_material_mm_tronco = _criar_material(Color.WHITE, 0.95)
+	_material_mm_tronco.vertex_color_use_as_albedo = true
+	_material_mm_folhagem = _criar_material(Color.WHITE, 0.9)
+	_material_mm_folhagem.vertex_color_use_as_albedo = true
+	_material_mm_pedra = _criar_material(Color.WHITE, 0.95)
+	_material_mm_pedra.vertex_color_use_as_albedo = true
 
 	_mesh_chao = BoxMesh.new()
 	_mesh_chao.size = Vector3(LARGURA_CHAO, 1.0, TAMANHO_CHUNK)
-	_mesh_estrada = BoxMesh.new()
-	_mesh_estrada.size = Vector3(LARGURA_ESTRADA, 0.06, TAMANHO_CHUNK / float(SEGMENTOS_POR_CHUNK))
-	_mesh_faixa = BoxMesh.new()
-	_mesh_faixa.size = Vector3(0.35, 0.02, 4.0)
+	_mesh_caixa = BoxMesh.new()
+	_mesh_caixa.size = Vector3.ONE
 	_mesh_tronco = CylinderMesh.new()
-	_mesh_tronco.top_radius = 0.22
-	_mesh_tronco.bottom_radius = 0.28
-	_mesh_tronco.height = 2.0
-	_mesh_tronco.radial_segments = 8
-	_mesh_copa = CylinderMesh.new()
-	_mesh_copa.top_radius = 0.0
-	_mesh_copa.bottom_radius = 1.1
-	_mesh_copa.height = 2.6
-	_mesh_copa.radial_segments = 8
+	_mesh_tronco.top_radius = 0.16
+	_mesh_tronco.bottom_radius = 0.25
+	_mesh_tronco.height = 2.2
+	_mesh_tronco.radial_segments = 6
+	_mesh_tronco.rings = 1
+	_mesh_esfera = SphereMesh.new()
+	_mesh_esfera.radius = 0.5
+	_mesh_esfera.height = 1.0
+	_mesh_esfera.radial_segments = 7
+	_mesh_esfera.rings = 4
+	_mesh_cone = CylinderMesh.new()
+	_mesh_cone.top_radius = 0.0
+	_mesh_cone.bottom_radius = 1.0
+	_mesh_cone.height = 1.0
+	_mesh_cone.radial_segments = 7
+	_mesh_cone.rings = 1
+	_mesh_pedra = SphereMesh.new()
+	_mesh_pedra.radius = 0.5
+	_mesh_pedra.height = 1.0
+	_mesh_pedra.radial_segments = 5
+	_mesh_pedra.rings = 3
 	_mesh_cacto = CylinderMesh.new()
-	_mesh_cacto.top_radius = 0.25
-	_mesh_cacto.bottom_radius = 0.25
-	_mesh_cacto.height = 2.2
-	_mesh_cacto.radial_segments = 8
-	_mesh_pedra = BoxMesh.new()
-	_mesh_pedra.size = Vector3(1.0, 0.7, 1.0)
-	_mesh_arbusto = SphereMesh.new()
-	_mesh_arbusto.radius = 0.6
-	_mesh_arbusto.height = 1.2
-	_mesh_arbusto.radial_segments = 8
-	_mesh_arbusto.rings = 4
-	_mesh_pinheiro = CylinderMesh.new()
-	_mesh_pinheiro.top_radius = 0.0
-	_mesh_pinheiro.bottom_radius = 0.9
-	_mesh_pinheiro.height = 3.2
-	_mesh_pinheiro.radial_segments = 8
+	_mesh_cacto.top_radius = 0.28
+	_mesh_cacto.bottom_radius = 0.28
+	_mesh_cacto.height = 2.6
+	_mesh_cacto.radial_segments = 7
+	_mesh_cacto.rings = 1
+	_mesh_cacto_braco = CylinderMesh.new()
+	_mesh_cacto_braco.top_radius = 0.16
+	_mesh_cacto_braco.bottom_radius = 0.16
+	_mesh_cacto_braco.height = 1.0
+	_mesh_cacto_braco.radial_segments = 6
+	_mesh_cacto_braco.rings = 1
 
 	_forma_chao = BoxShape3D.new()
 	_forma_chao.size = Vector3(LARGURA_CHAO, 1.0, TAMANHO_CHUNK)
 	_forma_tronco = CylinderShape3D.new()
 	_forma_tronco.radius = 0.28
-	_forma_tronco.height = 2.0
+	_forma_tronco.height = 2.2
 	_forma_cacto = CylinderShape3D.new()
-	_forma_cacto.radius = 0.25
-	_forma_cacto.height = 2.2
+	_forma_cacto.radius = 0.28
+	_forma_cacto.height = 2.6
 	_forma_pedra = BoxShape3D.new()
 	_forma_pedra.size = Vector3(1.0, 0.7, 1.0)
 	_forma_arbusto = CylinderShape3D.new()
 	_forma_arbusto.radius = 0.6
 	_forma_arbusto.height = 1.0
 	_forma_pinheiro = CylinderShape3D.new()
-	_forma_pinheiro.radius = 0.3
+	_forma_pinheiro.radius = 0.32
 	_forma_pinheiro.height = 3.2
 
 
-func _criar_material(cor: Color) -> StandardMaterial3D:
+func _criar_material(cor: Color, rugosidade: float = 0.9) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = cor
+	material.roughness = rugosidade
+	material.metallic = 0.0
+	material.metallic_specular = 0.2
 	return material
