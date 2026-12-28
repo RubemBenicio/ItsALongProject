@@ -12,13 +12,20 @@ extends CharacterBody3D
 ##   entrar/sair no mesmo frame (ordem de propagacao de _unhandled_input).
 ## - Acoes do InputMap registradas em _ready() no padrao do projeto.
 
-const VELOCIDADE_MAXIMA: float = 20.0
+# Fisica (metros e segundos). Ajuste aqui se quiser.
+const VELOCIDADE_MAXIMA: float = 45.0      # 162 km/h
 const VELOCIDADE_RE: float = -8.0
-const ACELERACAO: float = 12.0
-const FREIO: float = 25.0
-const ATRITO: float = 6.0
-const VELOCIDADE_DIRECAO_GRAUS: float = 40.0
-const SUAVIZACAO_DIRECAO: float = 8.0
+const ARRANQUE: float = 3.8                # aceleracao em baixa velocidade
+const POTENCIA_POR_KG: float = 50.0        # motor perde forca conforme ganha velocidade
+const ARRASTO_AR: float = 0.00038
+const ATRITO_RODAGEM: float = 0.15
+const FREIO_MOTOR: float = 0.6
+const FREIO: float = 8.5
+const FREIO_DE_MAO: float = 4.0
+const ENTRE_EIXOS: float = 2.53
+const ANGULO_MAXIMO_GRAUS: float = 32.0
+const RAPIDEZ_VOLANTE_GRAUS: float = 90.0
+const ADERENCIA_PNEUS: float = 8.5         # quanto o pneu segura na curva
 const DISTANCIA_SAIDA: float = 2.2
 ## Tempo minimo (ms) entre entrar no carro e poder sair com E de novo.
 const COOLDOWN_TROCA_MS: int = 350
@@ -30,6 +37,10 @@ const VELOCIDADE_ORBITA: float = 12.0
 const LIMITE_PITCH_MIN_GRAUS: float = -60.0
 const LIMITE_PITCH_MAX_GRAUS: float = 10.0
 const MATERIAL_HB20: String = "HB20"
+## Rodas novas do HB20 (arquivo com as quatro rodas e animacao "drive").
+const CENA_RODAS_HB20: String = "res://animacoes/hb20_preto_animado.glb"
+const ANIMACAO_GIRO_RODAS: StringName = &"drive"
+const ANGULO_DIRECAO_RODAS_GRAUS: float = 30.0
 ## Quebra-molas: limita a velocidade e faz o visual dar um pequeno pulo.
 const VELOCIDADE_QUEBRA_MOLAS: float = 6.0
 const DURACAO_LIMITE_QUEBRA_MOLAS: float = 0.6
@@ -45,6 +56,12 @@ const TECLAS_CARRO: Dictionary = {
 }
 
 var _velocidade_atual: float = 0.0
+## 1.0 = pista seca. O clima.gd diminui na chuva e na neve.
+var aderencia: float = 1.0
+var _transform_visual: Transform3D
+var _inclinacao: Vector2 = Vector2.ZERO
+var _aceleracao_sentida: Vector2 = Vector2.ZERO
+var _altura_pulo: float = 0.0
 var _direcao_atual: float = 0.0
 var _dirigindo: bool = false
 var _momento_entrada_ms: int = 0
@@ -56,7 +73,14 @@ var jogador_perto: Node3D = null
 var _tempo_limite_quebra_molas: float = 0.0
 ## Progresso do pulo visual do quebra-molas (-1 = parado).
 var _tempo_pulo_quebra_molas: float = -1.0
-var _altura_base_visual: float = 0.0
+## Rodas novas extraidas do GLB animado do HB20.
+var _rodas_dianteiras: Array[Node3D] = []
+var _rodas_giro_manual: Array[Node3D] = []
+var _animacao_rodas: AnimationPlayer = null
+var _usa_animacao_rodas: bool = false
+var _circunferencia_roda: float = 1.0
+var _duracao_animacao_rodas: float = 1.0
+var _giro_manual_rodas: float = 0.0
 
 @onready var _visual_carro: Node3D = get_node_or_null("VisualCarro") as Node3D
 @onready var _spring_arm: SpringArm3D = get_node_or_null("SpringArm3D") as SpringArm3D
@@ -72,9 +96,10 @@ func _ready() -> void:
 	if _e_malha_instanciada_do_carro():
 		return
 	_remover_meshes_de_outros_modelos()
+	_adicionar_rodas_novas()
 	_registrar_acoes_carro()
 	if _visual_carro != null:
-		_altura_base_visual = _visual_carro.position.y
+		_transform_visual = _visual_carro.transform
 	# A camera do carro comeca desativada; o jogador entra no carro depois.
 	if _spring_arm != null:
 		_spring_arm.visible = false
@@ -119,6 +144,166 @@ func _e_malha_instanciada_do_carro() -> bool:
 	return false
 
 
+## Substitui visualmente as rodas antigas do ModeloHB20 pelas rodas do GLB
+## animado novo, mantendo a colisao do carro intacta.
+func _adicionar_rodas_novas() -> void:
+	var modelo: Node3D = find_child("ModeloHB20", true, false) as Node3D
+	if modelo == null:
+		return
+	var pneus_antigos: Array[MeshInstance3D] = []
+	var aros_antigos: Array[MeshInstance3D] = []
+	for no: Node in modelo.find_children("*", "MeshInstance3D", true, false):
+		var malha: MeshInstance3D = no as MeshInstance3D
+		if malha == null or malha.mesh == null or malha.is_queued_for_deletion():
+			continue
+		var tem_pneu: bool = false
+		var tem_aro: bool = false
+		for superficie: int in range(malha.mesh.get_surface_count()):
+			var material: Material = malha.get_active_material(superficie)
+			if material == null:
+				continue
+			var nome_material: String = material.resource_name.to_lower()
+			if nome_material.contains("pneu"):
+				tem_pneu = true
+			elif nome_material.contains("roda"):
+				tem_aro = true
+		if tem_pneu:
+			pneus_antigos.append(malha)
+		elif tem_aro:
+			aros_antigos.append(malha)
+	if pneus_antigos.is_empty() or aros_antigos.is_empty():
+		push_warning("Carro: nao encontrei as rodas antigas do ModeloHB20.")
+		return
+
+	# Agrupa as malhas de pneu em quatro rodas e calcula o centro de cada uma
+	# no espaco local do ModeloHB20 (dianteira = +Z, esquerda = +X).
+	var caixas: Array[AABB] = []
+	var centros: Array[Vector3] = []
+	var soma_centros: Vector3 = Vector3.ZERO
+	for malha: MeshInstance3D in pneus_antigos:
+		var para_modelo: Transform3D = modelo.global_transform.affine_inverse() * malha.global_transform
+		var caixa: AABB = para_modelo * malha.get_aabb()
+		caixas.append(caixa)
+		centros.append(caixa.get_center())
+		soma_centros += caixa.get_center()
+	var media: Vector3 = soma_centros / float(centros.size())
+	# Ordem: 0 = dianteira esquerda, 1 = dianteira direita,
+	# 2 = traseira esquerda, 3 = traseira direita.
+	var caixas_rodas: Array[AABB] = [AABB(), AABB(), AABB(), AABB()]
+	var tem_roda: Array[bool] = [false, false, false, false]
+	for i: int in range(caixas.size()):
+		var centro: Vector3 = centros[i]
+		var esquerda: bool = centro.x > media.x
+		var dianteira: bool = centro.z > media.z
+		var indice: int = 0
+		if esquerda and dianteira:
+			indice = 0
+		elif not esquerda and dianteira:
+			indice = 1
+		elif esquerda and not dianteira:
+			indice = 2
+		else:
+			indice = 3
+		if tem_roda[indice]:
+			caixas_rodas[indice] = caixas_rodas[indice].merge(caixas[i])
+		else:
+			caixas_rodas[indice] = caixas[i]
+			tem_roda[indice] = true
+	for presente: bool in tem_roda:
+		if not presente:
+			push_warning("Carro: nao consegui separar as quatro rodas antigas.")
+			return
+
+	var cena_rodas: PackedScene = load(CENA_RODAS_HB20) as PackedScene
+	if cena_rodas == null:
+		push_warning("Carro: nao consegui carregar %s." % CENA_RODAS_HB20)
+		return
+	var rodas: Node3D = cena_rodas.instantiate() as Node3D
+	if rodas == null:
+		return
+	rodas.name = "RodasHB20Novas"
+	var carroceria: Node3D = rodas.get_node_or_null("Carroceria") as Node3D
+	var direcao_esquerda: Node3D = rodas.get_node_or_null("DirecaoDE") as Node3D
+	var direcao_direita: Node3D = rodas.get_node_or_null("DirecaoDD") as Node3D
+	var roda_traseira_esquerda: Node3D = rodas.get_node_or_null("RodaTE") as Node3D
+	var roda_traseira_direita: Node3D = rodas.get_node_or_null("RodaTD") as Node3D
+	var roda_dianteira_esquerda: MeshInstance3D = (
+		rodas.get_node_or_null("DirecaoDE/RodaDE") as MeshInstance3D
+	)
+	var roda_dianteira_direita: MeshInstance3D = (
+		rodas.get_node_or_null("DirecaoDD/RodaDD") as MeshInstance3D
+	)
+	if (
+		direcao_esquerda == null
+		or direcao_direita == null
+		or roda_traseira_esquerda == null
+		or roda_traseira_direita == null
+		or roda_dianteira_esquerda == null
+		or roda_dianteira_direita == null
+	):
+		rodas.free()
+		push_warning("Carro: o GLB de rodas novas nao tem os nos esperados.")
+		return
+
+	# Esconde as rodas antigas para nao duplicarem as novas.
+	for malha: MeshInstance3D in pneus_antigos:
+		malha.visible = false
+	for malha: MeshInstance3D in aros_antigos:
+		malha.visible = false
+
+	modelo.add_child(rodas)
+	if carroceria != null:
+		carroceria.visible = false
+	direcao_esquerda.position = caixas_rodas[0].get_center()
+	direcao_direita.position = caixas_rodas[1].get_center()
+	roda_traseira_esquerda.position = caixas_rodas[2].get_center()
+	roda_traseira_direita.position = caixas_rodas[3].get_center()
+
+	var raio_local: float = roda_dianteira_esquerda.get_aabb().size.y * 0.5
+	var escala_mundo: float = modelo.global_transform.basis.get_scale().y
+	_circunferencia_roda = TAU * raio_local * escala_mundo
+	_rodas_dianteiras = [direcao_esquerda, direcao_direita]
+	_rodas_giro_manual = [
+		roda_dianteira_esquerda,
+		roda_dianteira_direita,
+		roda_traseira_esquerda,
+		roda_traseira_direita,
+	]
+	var animacao: AnimationPlayer = rodas.get_node_or_null("AnimationPlayer") as AnimationPlayer
+	if animacao != null and animacao.has_animation(ANIMACAO_GIRO_RODAS):
+		var anim: Animation = animacao.get_animation(ANIMACAO_GIRO_RODAS)
+		anim.loop_mode = Animation.LOOP_LINEAR
+		_duracao_animacao_rodas = maxf(anim.length, 0.001)
+		_animacao_rodas = animacao
+		_usa_animacao_rodas = true
+		animacao.play(ANIMACAO_GIRO_RODAS)
+		animacao.speed_scale = 0.0
+	else:
+		_usa_animacao_rodas = false
+	_atualizar_rodas(0.0)
+
+
+func _atualizar_rodas(delta: float) -> void:
+	var fator_direcao: float = 0.0
+	fator_direcao = clampf(_direcao_atual / ANGULO_MAXIMO_GRAUS, -1.0, 1.0)
+	var angulo: float = deg_to_rad(ANGULO_DIRECAO_RODAS_GRAUS * fator_direcao)
+	for roda: Node3D in _rodas_dianteiras:
+		roda.rotation.y = angulo
+	if _usa_animacao_rodas and _animacao_rodas != null:
+		if _circunferencia_roda > 0.001:
+			_animacao_rodas.speed_scale = (
+				(_velocidade_atual / _circunferencia_roda) * _duracao_animacao_rodas
+			)
+		else:
+			_animacao_rodas.speed_scale = 0.0
+	elif _circunferencia_roda > 0.001:
+		_giro_manual_rodas += (
+			(_velocidade_atual / (_circunferencia_roda / TAU)) * delta
+		)
+		for roda: Node3D in _rodas_giro_manual:
+			roda.rotation.x = _giro_manual_rodas
+
+
 func _registrar_acoes_carro() -> void:
 	for nome_acao: String in TECLAS_CARRO:
 		if InputMap.has_action(nome_acao):
@@ -155,71 +340,117 @@ func _physics_process(delta: float) -> void:
 	if not _dirigindo:
 		return
 
-	# Gravidade padrao definida nas configuracoes do projeto.
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
+	var frente: Vector3 = -global_basis.z
+	var lado: Vector3 = global_basis.x
+	var plano := Vector3(velocity.x, 0.0, velocity.z)
+	var v: float = plano.dot(frente)
+	var derrapagem: float = plano.dot(lado)
+	var v_antes: float = v
+
 	var acelerando: bool = Input.is_action_pressed("carro_acelerar")
 	var re: bool = Input.is_action_pressed("carro_re")
-	var freando: bool = Input.is_action_pressed("carro_freio")
+	var freio_mao: bool = Input.is_action_pressed("carro_freio")
+	var forca_motor: float = minf(ARRANQUE, POTENCIA_POR_KG / maxf(absf(v), 1.0))
 
-	# Aceleracao (W) e re (S).
+	# W acelera (ou freia a re). S freia e, parado, engata a re.
 	if acelerando:
-		_velocidade_atual = minf(_velocidade_atual + ACELERACAO * delta, VELOCIDADE_MAXIMA)
+		if v < -0.3:
+			v = move_toward(v, 0.0, FREIO * aderencia * delta)
+		else:
+			v += forca_motor * minf(aderencia + 0.2, 1.0) * delta
 	elif re:
-		_velocidade_atual = maxf(_velocidade_atual - ACELERACAO * delta, VELOCIDADE_RE)
-	elif freando:
-		_velocidade_atual = move_toward(_velocidade_atual, 0.0, FREIO * delta)
-	else:
-		_velocidade_atual = move_toward(_velocidade_atual, 0.0, ATRITO * delta)
+		if v > 0.3:
+			v = move_toward(v, 0.0, FREIO * aderencia * delta)
+		else:
+			v = maxf(v - ARRANQUE * 0.6 * delta, VELOCIDADE_RE)
 
-	# Quebra-molas: mantem a velocidade em no maximo 6 m/s ao passar.
+	# Resistencias: ar, rodagem e freio motor.
+	var resistencia: float = ARRASTO_AR * v * v + ATRITO_RODAGEM
+	if not acelerando and not re:
+		resistencia += FREIO_MOTOR
+	if freio_mao:
+		resistencia += FREIO_DE_MAO * aderencia
+	v = move_toward(v, 0.0, resistencia * delta)
+	v = minf(v, VELOCIDADE_MAXIMA)
+
 	if _tempo_limite_quebra_molas > 0.0:
-		_velocidade_atual = clampf(
-			_velocidade_atual,
-			-VELOCIDADE_QUEBRA_MOLAS,
-			VELOCIDADE_QUEBRA_MOLAS
-		)
+		v = clampf(v, -VELOCIDADE_QUEBRA_MOLAS, VELOCIDADE_QUEBRA_MOLAS)
 		_tempo_limite_quebra_molas = maxf(_tempo_limite_quebra_molas - delta, 0.0)
 
-	# Pulo visual do quebra-molas (arco parabolico curto).
-	if _visual_carro != null:
-		if _tempo_pulo_quebra_molas >= 0.0:
-			_tempo_pulo_quebra_molas += delta
-			var progresso: float = _tempo_pulo_quebra_molas / DURACAO_PULO_QUEBRA_MOLAS
-			if progresso >= 1.0:
-				_tempo_pulo_quebra_molas = -1.0
-				_visual_carro.position.y = _altura_base_visual
-			else:
-				_visual_carro.position.y = (
-					_altura_base_visual
-					+ 4.0 * ALTURA_PULO_QUEBRA_MOLAS * progresso * (1.0 - progresso)
-				)
+	# Volante: leva um tempo para virar e vira menos em alta velocidade.
+	var entrada: float = Input.get_axis("carro_direita", "carro_esquerda")
+	var limite: float = ANGULO_MAXIMO_GRAUS / (1.0 + absf(v) / 14.0)
+	_direcao_atual = move_toward(_direcao_atual, entrada * limite, RAPIDEZ_VOLANTE_GRAUS * delta)
 
-	# Direcao (A/D): girar o corpo proporcional a velocidade atual.
-	# A = esquerda (rotacao Y positiva); D = direita (rotacao Y negativa).
-	var entrada_direcao: float = 0.0
-	if Input.is_action_pressed("carro_esquerda"):
-		entrada_direcao += 1.0
-	if Input.is_action_pressed("carro_direita"):
-		entrada_direcao -= 1.0
-	var alvo_direcao: float = entrada_direcao * VELOCIDADE_DIRECAO_GRAUS
-	_direcao_atual = lerpf(_direcao_atual, alvo_direcao, SUAVIZACAO_DIRECAO * delta)
-	if absf(_velocidade_atual) > 0.1:
-		var sentido: float = 1.0 if _velocidade_atual >= 0.0 else -1.0
-		rotation.y += deg_to_rad(_direcao_atual) * sentido * delta
+	# Curva: o pneu so segura ate certo ponto (acima disso o carro sai de frente).
+	var segura: float = ADERENCIA_PNEUS * aderencia
+	if absf(v) > 0.1:
+		var giro: float = v * tan(deg_to_rad(_direcao_atual)) / ENTRE_EIXOS
+		var giro_maximo: float = segura / maxf(absf(v), 1.0)
+		if freio_mao:
+			giro_maximo *= 1.8
+		rotation.y += clampf(giro, -giro_maximo, giro_maximo) * delta
 
-	# Camera orbital: suaviza yaw/pitch do SpringArm3D em volta do carro.
-	if _spring_arm != null:
-		_spring_arm.rotation.y = lerpf(_spring_arm.rotation.y, _alvo_orbita.x, VELOCIDADE_ORBITA * delta)
-		_spring_arm.rotation.x = lerpf(_spring_arm.rotation.x, _alvo_orbita.y, VELOCIDADE_ORBITA * delta)
+	# Depois de girar, a parte "de lado" da velocidade e o que derrapa.
+	var novo_plano: Vector3 = frente * v + lado * derrapagem
+	frente = -global_basis.z
+	lado = global_basis.x
+	v = novo_plano.dot(frente)
+	derrapagem = novo_plano.dot(lado)
+	derrapagem = move_toward(derrapagem, 0.0, segura * (0.35 if freio_mao else 1.0) * delta)
 
-	# Mover na frente do carro.
-	var frente: Vector3 = -global_basis.z
-	velocity.x = frente.x * _velocidade_atual
-	velocity.z = frente.z * _velocidade_atual
-
+	velocity.x = frente.x * v + lado.x * derrapagem
+	velocity.z = frente.z * v + lado.z * derrapagem
 	move_and_slide()
+	# Relendo depois da colisao: bater em algo faz o carro perder velocidade.
+	_velocidade_atual = velocity.dot(-global_basis.z)
+
+	_aceleracao_sentida.x = lerpf(
+		_aceleracao_sentida.x, (_velocidade_atual - v_antes) / delta, minf(6.0 * delta, 1.0)
+	)
+	_atualizar_carroceria(delta)
+	_atualizar_camera(delta)
+	_atualizar_rodas(delta)
+
+
+## Suspensao visual: afunda na freada, empina na arrancada e inclina na curva.
+func _atualizar_carroceria(delta: float) -> void:
+	if _visual_carro == null:
+		return
+	_altura_pulo = 0.0
+	if _tempo_pulo_quebra_molas >= 0.0:
+		_tempo_pulo_quebra_molas += delta
+		var p: float = _tempo_pulo_quebra_molas / DURACAO_PULO_QUEBRA_MOLAS
+		if p >= 1.0:
+			_tempo_pulo_quebra_molas = -1.0
+		else:
+			_altura_pulo = 4.0 * ALTURA_PULO_QUEBRA_MOLAS * p * (1.0 - p)
+	var lateral: float = clampf(_velocidade_atual * tan(deg_to_rad(_direcao_atual)) * _velocidade_atual / ENTRE_EIXOS, -9.0, 9.0)
+	var alvo := Vector2(
+		clampf(_aceleracao_sentida.x * 0.35, -2.5, 2.0),
+		-lateral * 0.35
+	)
+	_inclinacao = _inclinacao.lerp(alvo, minf(7.0 * delta, 1.0))
+	var giro := Basis.from_euler(Vector3(deg_to_rad(_inclinacao.x), 0.0, deg_to_rad(_inclinacao.y)))
+	var pivo := Vector3(0.0, 0.6, 0.0)
+	_visual_carro.transform = (
+		Transform3D(giro, pivo + Vector3(0.0, _altura_pulo, 0.0))
+		* Transform3D(Basis.IDENTITY, -pivo)
+		* _transform_visual
+	)
+
+
+## Camera orbital, com campo de visao abrindo em alta velocidade.
+func _atualizar_camera(delta: float) -> void:
+	if _spring_arm != null:
+		_spring_arm.rotation.y = lerp_angle(_spring_arm.rotation.y, _alvo_orbita.x, VELOCIDADE_ORBITA * delta)
+		_spring_arm.rotation.x = lerpf(_spring_arm.rotation.x, _alvo_orbita.y, VELOCIDADE_ORBITA * delta)
+	if _camera_carro != null:
+		var rapidez: float = clampf(absf(_velocidade_atual) / VELOCIDADE_MAXIMA, 0.0, 1.0)
+		_camera_carro.fov = lerpf(_camera_carro.fov, 75.0 + 14.0 * rapidez, minf(4.0 * delta, 1.0))
 
 
 ## Chamada pela Area3D do quebra-molas: limita a velocidade e inicia o pulo.
@@ -274,7 +505,11 @@ func sair_do_carro() -> void:
 	set_meta("_momento_saida_ms", Time.get_ticks_msec())
 	_velocidade_atual = 0.0
 	_direcao_atual = 0.0
+	_atualizar_rodas(0.0)
 	velocity = Vector3.ZERO
+	_inclinacao = Vector2.ZERO
+	if _visual_carro != null:
+		_visual_carro.transform = _transform_visual
 	if _spring_arm != null:
 		_spring_arm.visible = false
 		_spring_arm.rotation = Vector3.ZERO

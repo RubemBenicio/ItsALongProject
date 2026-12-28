@@ -10,6 +10,8 @@
 [ext_resource type="Script" uid="uid://cnburvvqw1kix" path="res://scripts/placas.gd" id="8_i5d5d"]
 [ext_resource type="Script" uid="uid://cm5ehcwalym7f" path="res://scripts/pintura.gd" id="9_i5d5d"]
 [ext_resource type="Script" uid="uid://bcy4ngvv8k1v7" path="res://scripts/lanterna.gd" id="10_pfgfe"]
+[ext_resource type="Script" uid="uid://d0asldf1mblyk" path="res://scripts/seletor_carro.gd" id="11_esbpk"]
+[ext_resource type="Script" uid="uid://caemisa82sptk" path="res://scripts/clima.gd" id="12_puycu"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.18, 0.45, 0.86, 1)
@@ -78,3 +80,9 @@ script = ExtResource("9_i5d5d")
 
 [node name="Lanterna" type="Node" parent="." unique_id=1883573458]
 script = ExtResource("10_pfgfe")
+
+[node name="carros" type="Node" parent="." unique_id=606466687]
+script = ExtResource("11_esbpk")
+
+[node name="Clima" type="Node" parent="." unique_id=586953780]
+script = ExtResource("12_puycu")
