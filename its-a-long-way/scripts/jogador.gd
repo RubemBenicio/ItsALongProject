@@ -33,6 +33,10 @@ var _pitch_max: float = deg_to_rad(LIMITE_PITCH_GRAUS)
 func _ready() -> void:
 	_registrar_acoes_movimento()
 	_registrar_acao_entrar_carro()
+	# A camera do jogador comeca ativa; o carro a desliga ao entrar.
+	var camera: Camera3D = _spring_arm.get_child(0) as Camera3D
+	if camera != null:
+		camera.current = true
 	_alvo_yaw = rotation.y
 	_alvo_pitch = _spring_arm.rotation.x
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -118,6 +122,10 @@ func _tentar_entrar_no_carro() -> void:
 		var carro: Node3D = no as Node3D
 		if carro == null or not carro.has_method("entrar_no_carro"):
 			continue
+		# Ignora o mesmo toque de E que fez o jogador sair do carro.
+		if carro.has_meta("_momento_saida_ms"):
+			if Time.get_ticks_msec() - int(carro.get_meta("_momento_saida_ms")) < 350:
+				continue
 		var distancia: float = global_position.distance_to(carro.global_position)
 		if distancia < menor_distancia:
 			menor_distancia = distancia
