@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://b7gxg8vhjb217"]
+
+[ext_resource type="PackedScene" uid="uid://y8edc0p3p50y" path="res://cenas/carro.tscn" id="1_dvi8e"]
+
+[node name="Carro" unique_id=277519326 instance=ExtResource("1_dvi8e")]
+
+[node name="ModeloHB20" parent="VisualCarro" parent_id_path=PackedInt32Array(1222494049) index="0" unique_id=1044485894 groups=["carro"]]
+transform = Transform3D(-0.99999994, 0, 0, 0, 0.99999994, 0, 0, 0, -0.99999994, 0, -0.44242966, 0)

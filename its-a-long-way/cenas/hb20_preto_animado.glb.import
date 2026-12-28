@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://uifybehir5yq"
-path="res://.godot/imported/hyundai_hb20.glb-285d003255749e57a03446883be4fc92.scn"
+uid="uid://pue5jwe0bfji"
+path="res://.godot/imported/hb20_preto_animado.glb-57aac7b76552b3e5afd759818e9b4088.scn"
 
 [deps]
 
-source_file="res://cenas/hyundai_hb20.glb"
-dest_files=["res://.godot/imported/hyundai_hb20.glb-285d003255749e57a03446883be4fc92.scn"]
+source_file="res://cenas/hb20_preto_animado.glb"
+dest_files=["res://.godot/imported/hb20_preto_animado.glb-57aac7b76552b3e5afd759818e9b4088.scn"]
 
 [params]
 
