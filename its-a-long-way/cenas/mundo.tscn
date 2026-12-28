@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3 uid="uid://bufn21u8grbsc"]
+[gd_scene format=3 uid="uid://bufn21u8grbsc"]
 
 [ext_resource type="PackedScene" path="res://cenas/jogador.tscn" id="1_jogador_cena"]
 [ext_resource type="PackedScene" uid="uid://cpxnj72cjlse" path="res://cenas/carro.tscn" id="2_carro_cena"]
@@ -25,28 +25,6 @@ albedo_color = Color(0.95, 0.8, 0.1, 1)
 [sub_resource type="BoxMesh" id="BoxMesh_faixa"]
 size = Vector3(0.35, 0.02, 4)
 
-[sub_resource type="StandardMaterial3D" id="Material_tronco"]
-albedo_color = Color(0.4, 0.25, 0.12, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_tronco"]
-top_radius = 0.22
-bottom_radius = 0.28
-height = 2
-radial_segments = 8
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_tronco"]
-radius = 0.28
-height = 2
-
-[sub_resource type="StandardMaterial3D" id="Material_copa"]
-albedo_color = Color(0.1, 0.42, 0.15, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_copa"]
-top_radius = 0.0
-bottom_radius = 1.1
-height = 2.6
-radial_segments = 8
-
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
 [sub_resource type="Sky" id="Sky_1"]
@@ -55,14 +33,22 @@ sky_material = SubResource("ProceduralSkyMaterial_1")
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 2
 sky = SubResource("Sky_1")
-tonemap_mode = 2
 ambient_light_source = 1
-ambient_light_energy = 1.0
+tonemap_mode = 2
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_tronco"]
+radius = 0.28
+
+[sub_resource type="StandardMaterial3D" id="Material_tronco"]
+albedo_color = Color(0.4, 0.25, 0.12, 1)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_tronco"]
 top_radius = 0.22
 bottom_radius = 0.28
 radial_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="Material_copa"]
+albedo_color = Color(0.1, 0.42, 0.15, 1)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_copa"]
 top_radius = 0.0
@@ -166,7 +152,7 @@ environment = SubResource("Environment_1")
 [node name="Arvore01" type="StaticBody3D" parent="." unique_id=1397850816]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -20)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore01"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore01" unique_id=1001725609]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
@@ -183,7 +169,7 @@ mesh = SubResource("CylinderMesh_copa")
 [node name="Arvore02" type="StaticBody3D" parent="." unique_id=923846746]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -5)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore02"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore02" unique_id=310502307]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
@@ -200,7 +186,7 @@ mesh = SubResource("CylinderMesh_copa")
 [node name="Arvore03" type="StaticBody3D" parent="." unique_id=336767556]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 10)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore03"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore03" unique_id=1883913335]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
@@ -217,7 +203,7 @@ mesh = SubResource("CylinderMesh_copa")
 [node name="Arvore04" type="StaticBody3D" parent="." unique_id=2084910789]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 25)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore04"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore04" unique_id=675538422]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
@@ -234,7 +220,7 @@ mesh = SubResource("CylinderMesh_copa")
 [node name="Arvore05" type="StaticBody3D" parent="." unique_id=114205105]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, -12)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore05"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore05" unique_id=75534165]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
@@ -251,7 +237,7 @@ mesh = SubResource("CylinderMesh_copa")
 [node name="Arvore06" type="StaticBody3D" parent="." unique_id=432618683]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 8)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore06"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore06" unique_id=1176430094]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
@@ -268,7 +254,7 @@ mesh = SubResource("CylinderMesh_copa")
 [node name="Arvore07" type="StaticBody3D" parent="." unique_id=1330810027]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 22)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore07"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore07" unique_id=377610974]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
@@ -285,7 +271,7 @@ mesh = SubResource("CylinderMesh_copa")
 [node name="Arvore08" type="StaticBody3D" parent="." unique_id=633006761]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 37)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore08"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore08" unique_id=1753672135]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CylinderShape3D_tronco")
 
