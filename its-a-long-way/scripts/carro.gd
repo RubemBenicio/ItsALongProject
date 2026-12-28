@@ -22,6 +22,13 @@ const SUAVIZACAO_DIRECAO: float = 8.0
 const DISTANCIA_SAIDA: float = 2.2
 ## Tempo minimo (ms) entre entrar no carro e poder sair com E de novo.
 const COOLDOWN_TROCA_MS: int = 350
+## Camera orbital com mouse enquanto dirige.
+const SENSIBILIDADE_MOUSE: float = 0.002
+const VELOCIDADE_ORBITA: float = 12.0
+## Limite de pitch (graus): negativo = camera acima olhando para baixo;
+## positivo = camera baixa (limitado para nao atravessar o chao).
+const LIMITE_PITCH_MIN_GRAUS: float = -60.0
+const LIMITE_PITCH_MAX_GRAUS: float = 10.0
 const TECLAS_CARRO: Dictionary = {
 	"carro_acelerar": KEY_W,
 	"carro_re": KEY_S,
@@ -35,6 +42,8 @@ var _velocidade_atual: float = 0.0
 var _direcao_atual: float = 0.0
 var _dirigindo: bool = false
 var _momento_entrada_ms: int = 0
+## Yaw/pitch alvo da orbita da camera (radianos).
+var _alvo_orbita: Vector2 = Vector2.ZERO
 ## Jogador detectado pela Area3D de deteccao (ou null se ninguem perto).
 var jogador_perto: Node3D = null
 
@@ -65,6 +74,17 @@ func _registrar_acoes_carro() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _dirigindo:
+		return
+	if event is InputEventMouseMotion:
+		# Camera orbital livre: yaw no SpringArm3D (horizontal) e pitch
+		# (vertical, com limite para nao atravessar o chao).
+		var motion: InputEventMouseMotion = event
+		_alvo_orbita.x -= motion.relative.x * SENSIBILIDADE_MOUSE
+		_alvo_orbita.y = clampf(
+			_alvo_orbita.y + motion.relative.y * SENSIBILIDADE_MOUSE,
+			deg_to_rad(LIMITE_PITCH_MIN_GRAUS),
+			deg_to_rad(LIMITE_PITCH_MAX_GRAUS)
+		)
 		return
 	if event.is_action_pressed("carro_sair"):
 		# Cooldown: ignora o mesmo toque de E que fez o jogador entrar.
@@ -102,6 +122,11 @@ func _physics_process(delta: float) -> void:
 		var sentido: float = 1.0 if _velocidade_atual >= 0.0 else -1.0
 		rotation.y -= deg_to_rad(_direcao_atual) * sentido * delta
 
+	# Camera orbital: suaviza yaw/pitch do SpringArm3D em volta do carro.
+	if _spring_arm != null:
+		_spring_arm.rotation.y = lerpf(_spring_arm.rotation.y, _alvo_orbita.x, VELOCIDADE_ORBITA * delta)
+		_spring_arm.rotation.x = lerpf(_spring_arm.rotation.x, _alvo_orbita.y, VELOCIDADE_ORBITA * delta)
+
 	# Mover na frente do carro.
 	var frente: Vector3 = -global_basis.z
 	velocity.x = frente.x * _velocidade_atual
@@ -127,6 +152,10 @@ func entrar_no_carro(jogador: Node3D) -> void:
 		return
 	_dirigindo = true
 	_momento_entrada_ms = Time.get_ticks_msec()
+	# Camera volta atras do carro, sem inclinacao.
+	_alvo_orbita = Vector2.ZERO
+	if _spring_arm != null:
+		_spring_arm.rotation = Vector3.ZERO
 	set_meta("_jogador_dentro", jogador)
 	jogador.process_mode = Node.PROCESS_MODE_DISABLED
 	jogador.visible = false
@@ -150,6 +179,7 @@ func sair_do_carro() -> void:
 	velocity = Vector3.ZERO
 	if _spring_arm != null:
 		_spring_arm.visible = false
+		_spring_arm.rotation = Vector3.ZERO
 	if _camera_carro != null:
 		_camera_carro.current = false
 	# Devolve o controle ao ultimo jogador que entrou, se ainda existir.
