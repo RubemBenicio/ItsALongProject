@@ -30,6 +30,8 @@ const VELOCIDADE_ORBITA: float = 12.0
 const LIMITE_PITCH_MIN_GRAUS: float = -60.0
 const LIMITE_PITCH_MAX_GRAUS: float = 10.0
 const MATERIAL_HB20: String = "HB20"
+## Metros por volta da roda (1 s da animacao "drive").
+const VOLTA_RODA: float = 1.963
 const TECLAS_CARRO: Dictionary = {
 	"carro_acelerar": KEY_W,
 	"carro_re": KEY_S,
@@ -52,6 +54,11 @@ var jogador_perto: Node3D = null
 @onready var _camera_carro: Camera3D = (
 	_spring_arm.get_child(0) as Camera3D if _spring_arm != null else null
 )
+@onready var _anim: AnimationPlayer = (
+	find_child("ModeloHB20", true, false).find_child("AnimationPlayer", true, false)
+	if find_child("ModeloHB20", true, false) != null else null
+)
+@onready var _rodas_direcao: Array[Node] = find_children("Direcao*", "Node3D", true, false)
 
 
 func _ready() -> void:
@@ -67,6 +74,9 @@ func _ready() -> void:
 		_spring_arm.visible = false
 	if _camera_carro != null:
 		_camera_carro.current = false
+	if _anim != null:
+		for nome: String in ["idle", "drive"]:
+			_anim.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
 
 
 ## O GLB do HB20 traz malhas residuais de outros modelos (pneus de Honda
@@ -184,6 +194,25 @@ func _physics_process(delta: float) -> void:
 	velocity.z = frente.z * _velocidade_atual
 
 	move_and_slide()
+	_animar()
+
+
+## Vira as rodas da frente e toca "drive" (andando) ou "idle" (motor ligado).
+func _animar() -> void:
+	for roda: Node in _rodas_direcao:
+		(roda as Node3D).rotation.y = deg_to_rad(_direcao_atual) * 0.8
+	if _anim == null:
+		return
+	# Velocidade real: as rodas param se o carro estiver travado numa parede.
+	var velocidade: float = get_real_velocity().dot(-global_basis.z)
+	if absf(velocidade) > 0.2:
+		if _anim.current_animation != "drive":
+			_anim.play("drive")
+		_anim.speed_scale = velocidade / VOLTA_RODA
+	else:
+		_anim.speed_scale = 1.0
+		if _anim.current_animation != "idle":
+			_anim.play("idle")
 
 
 func _ao_jogador_area_entrar(corpo: Node3D) -> void:
@@ -228,6 +257,11 @@ func sair_do_carro() -> void:
 	_velocidade_atual = 0.0
 	_direcao_atual = 0.0
 	velocity = Vector3.ZERO
+	# Motor desligado: para a animacao e endireita as rodas.
+	if _anim != null:
+		_anim.stop(true)
+	for roda: Node in _rodas_direcao:
+		(roda as Node3D).rotation.y = 0.0
 	if _spring_arm != null:
 		_spring_arm.visible = false
 		_spring_arm.rotation = Vector3.ZERO
