@@ -5,16 +5,19 @@ extends Node
 const TECLA := KEY_T
 const SALVO := "user://clima.cfg"
 const NOMES := ["Por do sol", "Dia", "Noite", "Chuva", "Tempestade", "Neblina", "Nevasca"]
-# ceu, horizonte, luz do sol, forca do sol, luz ambiente, neblina
+# ceu, horizonte, luz do sol, forca do sol, luz ambiente, montanhas
 const CORES := {
-	"Dia":        [Color("3d7fd6"), Color("bcd9f2"), Color("fff4e0"), 1.2, 0.7, 0.001],
-	"Noite":      [Color("03050f"), Color("101a33"), Color("8fa6ff"), 0.12, 0.25, 0.004],
-	"Chuva":      [Color("4a535e"), Color("8b949c"), Color("c3ccd6"), 0.45, 0.6, 0.010],
-	"Tempestade": [Color("15181f"), Color("3b424d"), Color("9aa8bd"), 0.2, 0.4, 0.018],
-	"Neblina":    [Color("9aa2a8"), Color("c4c9cc"), Color("e8e8e8"), 0.4, 0.7, 0.045],
-	"Nevasca":    [Color("8d99a8"), Color("dfe6ee"), Color("eef4ff"), 0.5, 0.8, 0.028],
+	"Dia":        [Color("3d7fd6"), Color("bcd9f2"), Color("fff4e0"), 1.2, 0.7, Color("3f6674")],
+	"Noite":      [Color("03050f"), Color("101a33"), Color("8fa6ff"), 0.12, 0.25, Color("04060d")],
+	"Chuva":      [Color("4a535e"), Color("8b949c"), Color("c3ccd6"), 0.45, 0.6, Color("38424c")],
+	"Tempestade": [Color("15181f"), Color("3b424d"), Color("9aa8bd"), 0.2, 0.4, Color("10141b")],
+	"Neblina":    [Color("aab1b6"), Color("c4c9cc"), Color("e8e8e8"), 0.4, 0.7, Color("7f888e")],
+	"Nevasca":    [Color("93a0b0"), Color("cfd8e2"), Color("eef4ff"), 0.5, 0.7, Color("74859b")],
 }
+# onde a neblina comeca e onde fecha, em metros
+const VISAO := {"Neblina": Vector2(10, 110), "Nevasca": Vector2(15, 140), "Tempestade": Vector2(30, 350)}
 
+var montanhas: Array[Dictionary] = []
 var ambiente: WorldEnvironment
 var ambiente_original: Environment
 var sol: DirectionalLight3D
@@ -49,6 +52,13 @@ func _ready() -> void:
 	_criar_particulas()
 	_criar_farois()
 	_criar_tela()
+	var no_montanhas := cena.find_child("Montanhas", true, false)
+	if no_montanhas == null:
+		push_warning("Clima: nao achei o no Montanhas.")
+	else:
+		for m: GeometryInstance3D in no_montanhas.find_children("*", "GeometryInstance3D", true, false):
+			montanhas.append({"no": m, "original": m.material_override})
+	print("Partes das montanhas: ", montanhas.size())
 	config.load(SALVO)
 	aplicar(config.get_value("clima", "atual", "Por do sol"))
 
@@ -101,7 +111,16 @@ func aplicar(nome: String) -> void:
 	env.ambient_light_energy = c[4]
 	env.fog_enabled = true
 	env.fog_light_color = c[1]
-	env.fog_density = c[5]
+	if nome in VISAO:
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_begin = VISAO[nome].x
+		env.fog_depth_end = VISAO[nome].y
+		env.fog_density = 0.92
+		env.fog_sky_affect = 0.6
+	else:
+		env.fog_density = 0.006 if nome == "Chuva" else 0.0012
+		env.fog_sky_affect = 0.2
+	_pintar_montanhas(c[5], c[1])
 	ambiente.environment = env
 
 	if sol != null:
@@ -116,7 +135,32 @@ func aplicar(nome: String) -> void:
 		farol.visible = nome != "Dia"
 
 
+# Silhuetas: quanto mais longe, mais perto da cor do horizonte.
+func _pintar_montanhas(cor: Color, horizonte: Color) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or montanhas.is_empty():
+		return
+	var distancias: Array[float] = []
+	for m in montanhas:
+		var no: GeometryInstance3D = m.no
+		var caixa := no.global_transform * no.get_aabb()
+		var d := caixa.get_center() - camera.global_position
+		distancias.append(Vector2(d.x, d.z).length())
+	var perto: float = distancias.min()
+	var longe: float = distancias.max()
+	for i in montanhas.size():
+		var t := inverse_lerp(perto, longe, distancias[i]) if longe - perto > 1.0 else 0.5
+		var tinta := StandardMaterial3D.new()
+		tinta.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tinta.cull_mode = BaseMaterial3D.CULL_DISABLED
+		tinta.disable_fog = true
+		tinta.albedo_color = cor.lerp(horizonte, 0.1 + 0.6 * t)
+		montanhas[i].no.material_override = tinta
+
+
 func _restaurar() -> void:
+	for m in montanhas:
+		m.no.material_override = m.original
 	particulas.emitting = false
 	particulas.visible = false
 	for farol in farois:
@@ -144,7 +188,7 @@ func _criar_particulas() -> void:
 	particulas.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	particulas.emission_box_extents = Vector3(25, 1, 25)
 	particulas.direction = Vector3.DOWN
-	particulas.local_coords = false
+	particulas.local_coords = true   # continua em volta mesmo em alta velocidade
 	add_child(particulas)
 
 
@@ -158,7 +202,7 @@ func _configurar_particulas(chuva: bool, forte: bool) -> void:
 	gota.material = tinta
 	particulas.mesh = gota
 	particulas.amount = 2500 if forte else 1200
-	particulas.lifetime = 0.8 if chuva else 4.0
+	particulas.lifetime = 0.8 if chuva else 3.0
 	particulas.preprocess = particulas.lifetime
 	particulas.spread = 3.0 if chuva else 40.0
 	particulas.gravity = Vector3(0, -9.8, 0) if chuva else Vector3(0.6, -0.5, 0)
@@ -190,7 +234,11 @@ func _process(delta: float) -> void:
 		return
 	var camera := get_viewport().get_camera_3d()
 	if camera != null:
-		particulas.global_position = camera.global_position + Vector3(0, 10, 0)
+		particulas.global_position = camera.global_position + Vector3(0, 8, 0)
+	var carro := get_tree().get_first_node_in_group("carro") as CharacterBody3D
+	if atual == "Nevasca" and carro != null:
+		# a neve vem contra o carro quando ele anda
+		particulas.gravity = Vector3(0.6, -0.5, 0) - carro.velocity * 0.25
 	if atual == "Tempestade" and sol != null:
 		tempo_raio -= delta
 		if tempo_raio < 0.0:

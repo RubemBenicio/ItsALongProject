@@ -20,7 +20,9 @@ var rodas: Array[Dictionary] = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	await get_tree().process_frame
+	# espera pintura.gd e lanterna.gd terminarem antes de esconder o HB20
+	for i in 8:
+		await get_tree().process_frame
 	hb20 = get_tree().current_scene.find_child("ModeloHB20", true, false) as Node3D
 	if hb20 == null:
 		push_warning("Seletor: nao achei o no ModeloHB20.")
@@ -150,6 +152,8 @@ func _criar_tela() -> void:
 	rolagem.add_child(lista)
 
 	_botao(coluna, "Girar modelo (se estiver virado)", _girar)
+	_botao(coluna, "Subir carro", _altura.bind(0.03))
+	_botao(coluna, "Abaixar carro", _altura.bind(-0.03))
 	_botao(coluna, "Fechar (C)", _fechar)
 
 
@@ -220,6 +224,7 @@ func _trocar(caminho: String) -> void:
 	if novo == null:
 		escolhido = ""
 		hb20.visible = true   # as rodas dele sao giradas pelo carro.gd
+		hb20.get_parent().get_parent().call("usar_rodas_hb20")
 	else:
 		escolhido = caminho
 		_encaixar(novo)
@@ -256,7 +261,41 @@ func _encaixar(modelo: Node3D) -> void:
 	molde.transform = Transform3D(base * escala, pe_ref - pe_novo * escala)
 	hb20.get_parent().add_child(molde)
 	atual = molde
+	_assentar(molde, modelo)
 	_preparar_rodas(modelo)
+	hb20.get_parent().get_parent().call("registrar_rodas", rodas)
+
+
+# Encosta os pneus do modelo na mesma altura dos pneus do HB20.
+func _assentar(molde: Node3D, modelo: Node3D) -> void:
+	rodas.clear()
+	_achar_rodas(hb20)
+	var chao := _fundo_das_rodas()
+	rodas.clear()
+	_achar_rodas(modelo)
+	var fundo := _fundo_das_rodas()
+	rodas.clear()
+	if chao != INF and fundo != INF:
+		molde.position.y += chao - fundo
+	molde.position.y += float(config.get_value("altura", escolhido, 0.0))
+
+
+func _fundo_das_rodas() -> float:
+	var carro := hb20.get_parent() as Node3D
+	var para_local := carro.global_transform.affine_inverse()
+	var fundo := INF
+	for roda in rodas:
+		var no: Node3D = roda.no
+		var caixa := para_local * _caixa(no, no.global_transform)
+		fundo = minf(fundo, caixa.position.y)
+	return fundo
+
+
+func _altura(passo: float) -> void:
+	if escolhido == "":
+		return
+	config.set_value("altura", escolhido, float(config.get_value("altura", escolhido, 0.0)) + passo)
+	_trocar(escolhido)
 
 
 func _caixa(no: Node, t: Transform3D) -> AABB:
