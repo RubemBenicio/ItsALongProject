@@ -120,17 +120,17 @@ const COR_FLOR_CACTO: Color = Color(0.98, 0.38, 0.52, 1)
 ## Se o jogo ficar lento, diminua DENSIDADE_MODELOS.
 const PASTA_TEXTURAS: String = "res://texturas"
 const PASTA_NATUREZA: String = "res://natureza"
-const DENSIDADE_MODELOS: float = 0.35
-const VARIANTES_POR_TIPO: int = 3
+var DENSIDADE_MODELOS: float = 0.2  # o menu Graficos muda este valor
+const VARIANTES_POR_TIPO: int = 2
 ## Desempenho: fracao de capim e flores (modelos) e sombra das arvores/pinheiros (modelos).
-const DENSIDADE_DETALHE: float = 0.5
+var DENSIDADE_DETALHE: float = 0.25
 const SOMBRA_MODELOS: bool = false
 ## true = neve usa os pinheiros da Quaternius (sem neve em cima).
 const NEVE_USA_MODELOS: bool = true
 ## Tempo maximo por quadro gasto decorando (milissegundos).
 const ORCAMENTO_MS: float = 3.0
 ## Mostra no painel Saida o FPS e as travadas. Desligue depois dos testes.
-const MEDIR: bool = true
+const MEDIR: bool = false
 var _tempo_medida: float = 0.0
 ## tipo -> comeco do nome dos arquivos do pack da Quaternius
 const TIPOS_NATUREZA: Dictionary = {
