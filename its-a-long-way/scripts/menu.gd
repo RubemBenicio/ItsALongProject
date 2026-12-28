@@ -7,6 +7,12 @@ const ARQUIVO: String = "user://dados.cfg"
 const Saves = preload("res://scripts/saves.gd")
 const Entregas = preload("res://scripts/entregas.gd")
 const TelaJogos = preload("res://scripts/tela_jogos.gd")
+const Rede = preload("res://scripts/multiplayer_jogo.gd")
+const TelaMultiplayer = preload("res://scripts/tela_multiplayer.gd")
+var _rede: Node
+var _tela_multi: Control
+var _botao_multi: Button
+var _lugar_multi := Transform3D.IDENTITY
 const ROXO := Color(0.19, 0.08, 0.22)
 const ROSA := Color(0.62, 0.24, 0.42)
 const LARANJA := Color(1.0, 0.52, 0.18)
@@ -47,6 +53,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Saves.importar_antigo()
 	_carregar()
+	_rede = Rede.new()
+	_rede.name = "Multiplayer"  # o nome precisa ser igual em todos os PCs
+	_rede.menu = self
+	add_child(_rede)
 	_criar_interface()
 	_interface.visible = false
 	var painel := CanvasLayer.new()
@@ -73,6 +83,9 @@ func _ready() -> void:
 	_jogador = get_tree().get_first_node_in_group("jogador") as Node3D
 	_carro = get_tree().get_first_node_in_group("carro") as Node3D
 	_viagem.preparar(_carro, _jogador)
+	_rede.viagem = _viagem
+	_rede.entregas = entregas
+	_rede.preparar(_carro, _jogador)
 	_aplicar_sombras()
 	_abrir_capa()
 	await get_tree().process_frame
@@ -139,7 +152,10 @@ func _iniciar(numero: int, novo: bool) -> void:
 		_enfeites = null
 	if _camera_jogo != null:
 		_camera_jogo.current = true
-	_viagem.abrir(numero, novo)
+	if numero < 0:
+		_viagem.abrir_multi(_lugar_multi)
+	else:
+		_viagem.abrir(numero, novo)
 	get_tree().paused = false
 	for i: int in range(6):  # carro e personagem assentam no chao
 		await get_tree().physics_frame
@@ -147,6 +163,13 @@ func _iniciar(numero: int, novo: bool) -> void:
 	var clarear: Tween = cortina.create_tween()
 	clarear.tween_property(preto, "modulate:a", 0.0, 0.35)
 	clarear.tween_callback(cortina.queue_free)
+
+
+## Chamado pelo multiplayer depois de criar ou entrar numa sala.
+func iniciar_multiplayer(lugar: Transform3D) -> void:
+	_lugar_multi = lugar
+	_tela_multi.visible = false
+	_iniciar(-1, false)
 
 
 func _abrir_jogos(modo: String) -> void:
@@ -166,8 +189,13 @@ func _escolheu_jogo(numero: int) -> void:
 
 func _pausar() -> void:
 	_estado = "pausa"
-	get_tree().paused = true
+	if _rede.ativo:
+		_rede.travar(true)  # os outros continuam jogando
+	else:
+		get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_botao_salvar.visible = not _rede.ativo
+	_botao_multi.visible = _rede.ativo
 	_pausa.visible = true
 	_salvar()
 	_atualizar_textos()
@@ -177,18 +205,22 @@ func _continuar() -> void:
 	_estado = "jogo"
 	_pausa.visible = false
 	_janela.visible = false
+	_tela_multi.visible = false
+	_rede.travar(false)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _voltar_ao_inicio() -> void:
 	_salvar()
+	_rede.desconectar()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
 func _sair() -> void:
 	_salvar()
+	_rede.desconectar()
 	get_tree().quit()
 
 
@@ -198,7 +230,9 @@ func _input(event: InputEvent) -> void:
 	if (event as InputEventKey).keycode != KEY_ESCAPE:
 		return
 	get_viewport().set_input_as_handled()
-	if _jogos.visible:
+	if _tela_multi.visible:
+		_tela_multi.voltar()
+	elif _jogos.visible:
 		_jogos.voltar_um_passo()
 	elif _janela.visible:
 		_janela.visible = false
@@ -268,6 +302,10 @@ func _criar_interface() -> void:
 	_interface.add_child(_jogos)
 	_jogos.escolhido.connect(_escolheu_jogo)
 	_jogos.visibility_changed.connect(_esconder_fundo)
+	_tela_multi = TelaMultiplayer.new()
+	_tela_multi.rede = _rede
+	_interface.add_child(_tela_multi)
+	_tela_multi.visibility_changed.connect(_esconder_fundo)
 	_texto_fps = _texto("", 16, Color(0.6, 1.0, 0.5))
 	_interface.add_child(_texto_fps)
 	_texto_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -328,6 +366,7 @@ func _criar_capa() -> void:
 	coluna.add_child(jogar)
 	coluna.add_child(_botao("Carregar jogo", _abrir_jogos.bind("carregar"), 260.0))
 	coluna.add_child(_botao("Novo jogo", _abrir_jogos.bind("novo"), 260.0))
+	coluna.add_child(_botao("Multiplayer", func() -> void: _tela_multi.abrir(), 260.0))
 	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
 	coluna.add_child(_botao("Sair", _sair, 260.0))
 	for botao: Button in coluna.get_children():
@@ -390,6 +429,8 @@ func _criar_pausa() -> void:
 	coluna.add_child(_texto_jogo_pausa)
 	coluna.add_child(_botao("Continuar", _continuar, 260.0))
 	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
+	_botao_multi = _botao("Jogadores e cor", func() -> void: _tela_multi.abrir(), 260.0)
+	coluna.add_child(_botao_multi)
 	coluna.add_child(_botao("Menu principal", _voltar_ao_inicio, 260.0))
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 10)
@@ -425,7 +466,7 @@ func _criar_janela() -> void:
 
 ## Com uma janela aberta, a capa e a pausa somem de tras.
 func _esconder_fundo() -> void:
-	var aberta: bool = _janela.visible or (_jogos != null and _jogos.visible)
+	var aberta: bool = _janela.visible or (_jogos != null and _jogos.visible) or (_tela_multi != null and _tela_multi.visible)
 	_capa.visible = _estado == "capa" and not aberta
 	_pausa.visible = _estado == "pausa" and not aberta
 
@@ -494,7 +535,7 @@ func _montar_config() -> void:
 	tela.add_child(_opcao("Mostrar HUD (velocímetro e avisos)", _ver_hud, _mudar_hud))
 	controles.add_child(_texto(
 		"W A S D: andar e dirigir\nMouse: olhar\nE: entrar e sair do carro\n" +
-		"Espaço: pular / frear\nF: buzina (no carro) / entregas (a pé)\nV: primeira pessoa    H: pet\nC: carros    T: clima\n" +
+		"Espaço: pular / frear\nF: buzina (no carro) / entregas (a pé)\nV: primeira pessoa    H: pet\nC: carros    T: clima    J: missões (multiplayer)\n" +
 		"N / B / M: rádio\nO: gráficos    Esc: pausar", 18))
 	_janela_caixa.add_child(_botao("Voltar", func() -> void: _janela.visible = false))
 
@@ -557,6 +598,9 @@ func _atualizar_textos() -> void:
 	if _viagem.slot > 0:
 		_texto_distancia_pausa.text = "Distância rodada: %.2f km" % (_viagem.metros / 1000.0)
 		_texto_jogo_pausa.text = "Jogo %d em andamento" % _viagem.slot
+	elif _viagem.slot < 0:
+		_texto_distancia_pausa.text = "Distância rodada: %.2f km" % (_viagem.metros / 1000.0)
+		_texto_jogo_pausa.text = "Multiplayer"
 	_texto_hora.text = "17:%02d" % (Time.get_ticks_msec() / 60000 % 60)
 
 

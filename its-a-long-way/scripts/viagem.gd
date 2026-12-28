@@ -82,6 +82,20 @@ func abrir(numero: int, novo: bool) -> void:
 		salvar()
 
 
+## Multiplayer: comeca na vaga, tanque cheio, sem mexer nos jogos salvos (slot -1).
+func abrir_multi(lugar: Transform3D) -> void:
+	if _carro == null:
+		return
+	slot = -1
+	tanque = 1.0
+	metros = 0.0
+	_ir_para(lugar)
+	if entregas != null:
+		entregas.importar({})
+	_ultima = _carro.global_position
+	_pronto = true
+
+
 ## Leva carro e personagem para o ponto salvo.
 func _ir_para(lugar: Transform3D) -> void:
 	_carro.global_transform = lugar
