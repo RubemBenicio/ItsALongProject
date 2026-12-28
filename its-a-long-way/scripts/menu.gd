@@ -5,6 +5,7 @@ extends Node
 
 const ARQUIVO: String = "user://dados.cfg"
 const Saves = preload("res://scripts/saves.gd")
+const Entregas = preload("res://scripts/entregas.gd")
 const TelaJogos = preload("res://scripts/tela_jogos.gd")
 const ROXO := Color(0.19, 0.08, 0.22)
 const ROSA := Color(0.62, 0.24, 0.42)
@@ -55,6 +56,10 @@ func _ready() -> void:
 	_velocimetro.visible = false
 	_viagem = Viagem.new()
 	add_child(_viagem)
+	var entregas: Node = Entregas.new()
+	add_child(entregas)
+	entregas.viagem = _viagem
+	_viagem.entregas = entregas
 	var cortina := CanvasLayer.new()  # esconde a camera do boneco ate o menu abrir
 	cortina.layer = 90
 	var preto := ColorRect.new()
@@ -473,6 +478,9 @@ func _montar_config() -> void:
 	var audio: VBoxContainer = _nova_aba("Áudio")
 	var tela: VBoxContainer = _nova_aba("Tela")
 	var controles: VBoxContainer = _nova_aba("Controles")
+	var mundo: VBoxContainer = _nova_aba("Cidade")
+	mundo.add_child(_opcao("Cidade nova (travessas, mercado e entregas)", Saves.cidade_nova(), _mudar_cidade))
+	mundo.add_child(_texto("Ao mudar, o jogo salva e volta ao menu inicial\npara montar a cidade de novo.", 16))
 	for par: Array in [["Desempenho", graficos], ["Musica", audio]]:
 		var no: Node = get_parent().get_node_or_null(par[0])
 		if no == null:
@@ -486,12 +494,20 @@ func _montar_config() -> void:
 	tela.add_child(_opcao("Mostrar HUD (velocímetro e avisos)", _ver_hud, _mudar_hud))
 	controles.add_child(_texto(
 		"W A S D: andar e dirigir\nMouse: olhar\nE: entrar e sair do carro\n" +
-		"Espaço: pular / frear\nV: primeira pessoa    H: pet\nC: carros    T: clima\n" +
+		"Espaço: pular / frear\nF: buzina (no carro) / entregas (a pé)\nV: primeira pessoa    H: pet\nC: carros    T: clima\n" +
 		"N / B / M: rádio\nO: gráficos    Esc: pausar", 18))
 	_janela_caixa.add_child(_botao("Voltar", func() -> void: _janela.visible = false))
 
 
 # ---------------- Opcoes e dados ----------------
+
+## O mundo ja esta montado: salva e recarrega para valer.
+func _mudar_cidade(ligada: bool) -> void:
+	_salvar()
+	Saves.mudar_cidade_nova(ligada)
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
 
 func _mudar_sombras(ligado: bool) -> void:
 	_sombras = ligado

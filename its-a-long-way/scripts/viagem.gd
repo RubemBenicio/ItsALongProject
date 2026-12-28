@@ -15,6 +15,7 @@ const PLACA_ANTES: float = 150.0   # a placa fica a tantos metros da cidade
 
 var tanque: float = 1.0
 var metros: float = 0.0
+var entregas: Node
 var slot: int = 0  # jogo aberto (0 = ainda no menu inicial)
 var hud: bool = true  # o menu muda nas Configuracoes
 var _carro: CharacterBody3D
@@ -57,6 +58,8 @@ func preparar(carro: Node3D, jogador: Node3D) -> void:
 		if no.has_method("_x_estrada"):
 			_gerador = no
 			break
+	if entregas != null:
+		entregas.preparar(_carro, _jogador, _gerador)
 
 
 ## Abre um dos jogos. "novo" = comeca do posto com o tanque cheio.
@@ -70,6 +73,8 @@ func abrir(numero: int, novo: bool) -> void:
 	var lugar: Variant = dados.get("carro")
 	if lugar is Transform3D and _gerador != null:
 		_ir_para(lugar)
+	if entregas != null:
+		entregas.importar(dados)
 	_ultima = _carro.global_position
 	_pronto = true
 	Saves.marcar_ultimo(numero)
@@ -106,6 +111,8 @@ func salvar(destino: int = 0) -> bool:
 		"lugar": _nome_do_lugar(),
 		"quando": Saves.agora(),
 	}
+	if entregas != null:
+		dados.merge(entregas.exportar())
 	if not Saves.gravar(numero, dados):
 		return false
 	slot = numero

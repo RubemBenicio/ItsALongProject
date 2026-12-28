@@ -24,7 +24,7 @@ const BEBIDAS: Array = [
 	["Guaraná", Color(0.72, 0.30, 0.04), 1],
 	["Suco de acerola", Color(0.90, 0.14, 0.08), 1],
 	["Suco de manga", Color(1.0, 0.56, 0.03), 1],
-	["Limonada", Color(0.82, 0.90, 0.42), 1],
+	["Limonations", Color(0.82, 0.90, 0.42), 1],
 	["Chá mate", Color(0.45, 0.20, 0.03), 0],
 ]
 
@@ -217,9 +217,8 @@ func _criar_painel(camada: CanvasLayer) -> void:
 	grade.columns = 2
 	coluna.add_child(grade)
 	for i: int in range(BEBIDAS.size()):
-		# teclas 1 a 9 e 0; as outras sao pelo mouse
-		var numero: String = str((i + 1) % 10) + "  " if i < 10 else "     "
-		var b: Button = _botao(grade, numero + BEBIDAS[i][0])
+		var b: Button = _botao(grade, BEBIDAS[i][0])
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.custom_minimum_size.x = 160.0
 		b.pressed.connect(_servir.bind(i))
 		_botoes.append(b)
@@ -466,7 +465,7 @@ func _servir(qual: int) -> void:
 		"Cerveja": "Gelada! Mas depois não vai dirigir, hein?", "Refrigerante": "Saindo um bem gelado.",
 		"Suco de caju": "Caju do meu quintal.", "Caldo de cana": "Moído na hora!",
 		"Água": "Água é por conta da casa.", "Cajuína": "Essa é do Cariri!",
-		"Água de coco": "Coco gelado, direto do pé."}.get(dados[0], "Saindo no capricho!"))
+		"Água de coco": "Coco gelado, direto do pé.", "Limonations": "Limonations geladinha, no capricho!"}.get(dados[0], "Saindo no capricho!"))
 	# o copo chega deslizando pelo balcao
 	var lugar: Vector3 = _lugar_do_copo()
 	_copo.position = lugar + Vector3(0, 0, 0.7)

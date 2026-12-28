@@ -48,6 +48,20 @@ static func marcar_ultimo(slot: int) -> void:
 	cfg.save(GERAL)
 
 
+## Opcao "Cidade nova" das Configuracoes (travessas, mercado e entregas).
+static func cidade_nova() -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(GERAL)
+	return cfg.get_value("jogo", "cidade_nova", false)
+
+
+static func mudar_cidade_nova(ligada: bool) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(GERAL)
+	cfg.set_value("jogo", "cidade_nova", ligada)
+	cfg.save(GERAL)
+
+
 static func agora() -> String:
 	var d: Dictionary = Time.get_datetime_dict_from_system()
 	return "%02d/%02d/%d às %02d:%02d" % [d.day, d.month, d.year, d.hour, d.minute]

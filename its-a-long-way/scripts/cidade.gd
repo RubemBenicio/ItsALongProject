@@ -2,6 +2,10 @@ extends RefCounted
 ## Cidade brasileira: CHUNKS_CIDADE chunks a cada PERIODO chunks.
 
 const Bar = preload("res://scripts/bar.gd")
+const Ruas = preload("res://scripts/ruas.gd")
+const Mercado = preload("res://scripts/mercado.gd")
+const Saves = preload("res://scripts/saves.gd")
+const CHUNK_MERCADO: int = 2  # supermercado no 3o quarteirao, lado direito
 const PERIODO: int = 90
 const CHUNKS_CIDADE: int = 10
 const PRIMEIRA: int = 5  # chunk da primeira cidade (baixo para testar logo)
@@ -39,6 +43,11 @@ var _marrom: StandardMaterial3D
 var _ferro: StandardMaterial3D
 var _piso: StandardMaterial3D
 var _luz: StandardMaterial3D
+var _asfalto: StandardMaterial3D
+var _amarelo: StandardMaterial3D
+var _laranja: StandardMaterial3D
+var _folha: StandardMaterial3D
+var nova: bool = false  # travessas, mercado e entregas (Configuracoes)
 ## material -> pecas do chunk em construcao (viram 1 desenho por material).
 var _lote: Dictionary = {}
 
@@ -48,6 +57,7 @@ func eh_cidade(indice: int) -> bool:
 
 
 func preparar(g: Node3D) -> void:
+	nova = Saves.cidade_nova()
 	var arquivos: Array[String] = g._listar(g.PASTA_TEXTURAS, ["png", "jpg", "jpeg", "webp"])
 	# Sem as texturas baixadas, o proprio jogo desenha reboco, telha e calcada.
 	var reboco := _desenhar("reboco")
@@ -72,6 +82,10 @@ func preparar(g: Node3D) -> void:
 	_marrom = g._criar_material(Color(0.42, 0.16, 0.09))
 	_ferro = g._criar_material(Color(0.62, 0.66, 0.72), 0.4)
 	_luz = g._criar_material_emissivo(Color(1.0, 0.95, 0.75), Color(1.0, 0.85, 0.45), 2.0)
+	_asfalto = g._criar_material(Color(0.14, 0.13, 0.14))
+	_amarelo = g._criar_material(Color(1.0, 0.78, 0.08))
+	_laranja = g._criar_material(Color(1.0, 0.45, 0.04))
+	_folha = g._criar_material(Color(0.12, 0.45, 0.14))
 	_placas.clear()
 	for cor: Color in CORES_PLACA:
 		_placas.append(g._criar_material(cor, 0.7))
@@ -119,9 +133,17 @@ func _construir(g: Node3D, chunk: Node3D, z_base: float) -> void:
 		for lado: float in [-1.0, 1.0]:
 			if tem_bar and lado < 0.0 and (i == 1 or i == 2):
 				continue  # espaco do bar do Celso
+			if nova and n == CHUNK_MERCADO and lado > 0.0 and (i == 1 or i == 2):
+				continue  # espaco do supermercado
+			if nova and Ruas.tem_cruzamento(n) and (i == 1 or i == 2):
+				continue  # travessa
 			_predio(g, chunk, z_base + 5.0 + i * 10.0, lado, i)
 	if tem_bar:
 		_bar_do_celso(g, chunk, z_base + 20.0, -1.0)
+	if nova:
+		if n == CHUNK_MERCADO:
+			_supermercado(g, chunk, z_base + 20.0, 1.0)
+		Ruas.construir(self, g, chunk, z_base, n)
 	# Arcos nas duas pontas: quem chega le as boas-vindas, quem sai le "volte sempre".
 	if n == 0:
 		_arco(g, chunk, z_base + 2.0, 1.0)
@@ -292,17 +314,95 @@ func _bar_do_celso(g: Node3D, chunk: Node3D, z: float, lado: float) -> void:
 	lampada.distance_fade_enabled = true
 	lampada.distance_fade_begin = 35.0
 	bar.add_child(lampada)
-	# Dentro do bar a camera do personagem chega mais perto.
+	if nova:
+		_retirada(g, bar, Vector3(f * 3.4, 0, -1.9), f, "bar")
+	_area_interna(bar, Vector3(8.5, 3.0, 13.5))
+
+
+## Dentro do bar e do mercado a camera do personagem chega mais perto.
+func _area_interna(predio: Node3D, tam: Vector3) -> void:
 	var area := Area3D.new()
 	area.position = Vector3(0, 1.5, 0)
 	var forma := BoxShape3D.new()
-	forma.size = Vector3(8.5, 3.0, 13.5)
+	forma.size = tam
 	var colisao := CollisionShape3D.new()
 	colisao.shape = forma
 	area.add_child(colisao)
 	area.body_entered.connect(_camera_no_bar.bind(true))
 	area.body_exited.connect(_camera_no_bar.bind(false))
-	bar.add_child(area)
+	predio.add_child(area)
+
+
+## Mesinha de pacotes onde se pega entrega (tecla F).
+func _retirada(g: Node3D, pai: Node3D, pos: Vector3, f: float, origem: String) -> void:
+	_solido(g, pai, _madeira, pos + Vector3(0, 0.4, 0), Vector3(0.7, 0.8, 1.1))
+	_bloco(g, pai, _marrom, pos + Vector3(0, 0.95, -0.25), Vector3(0.35, 0.3, 0.35))
+	_bloco(g, pai, _laranja, pos + Vector3(0, 0.89, 0.25), Vector3(0.3, 0.18, 0.4))
+	var placa := _letreiro(pai, "ENTREGAS", pos + Vector3(0, 1.55, 0), 1.3, 0.005, 25.0)
+	placa.rotation.y = f * PI * 0.5
+	placa.double_sided = true
+	var marca := Marker3D.new()
+	marca.position = pos
+	marca.set_meta("origem", origem)
+	marca.add_to_group("retirada")
+	pai.add_child(marca)
+
+
+## Supermercado aberto: corredores com produtos, caixa e balcao de entregas.
+func _supermercado(g: Node3D, chunk: Node3D, z: float, lado: float) -> void:
+	var a: float = _angulo(g, z)
+	var loja := Node3D.new()
+	loja.name = "Supermercado"
+	loja.position = Vector3(g._x_estrada(z), 0.0, z) + Vector3(cos(a), 0.0, -sin(a)) * lado * 14.5
+	loja.rotation.y = a
+	chunk.add_child(loja)
+	var f: float = -lado
+	var parede: StandardMaterial3D = _paredes[4]
+	_bloco(g, loja, _calcada, Vector3(0, 0.04, 0), Vector3(11.0, 0.08, 18.0))
+	_solido(g, loja, parede, Vector3(-f * 5.4, 2.0, 0), Vector3(0.25, 4.0, 18.0))
+	for s: float in [-1.0, 1.0]:
+		_solido(g, loja, parede, Vector3(0, 2.0, s * 8.9), Vector3(11.0, 4.0, 0.25))
+		_solido(g, loja, parede, Vector3(f * 5.4, 2.0, s * 5.8), Vector3(0.25, 4.0, 6.2))  # frente
+		_bloco(g, loja, _escuro, Vector3(f * 5.55, 1.7, s * 5.8), Vector3(0.06, 1.8, 4.4))  # vitrine
+		_bloco(g, loja, _ferro, Vector3(f * 5.45, 1.6, s * 2.7), Vector3(0.3, 3.2, 0.14))
+	_solido(g, loja, parede, Vector3(f * 5.4, 3.6, 0), Vector3(0.25, 0.8, 5.4))  # porta larga
+	_solido(g, loja, _branco, Vector3(0, 4.1, 0), Vector3(11.0, 0.2, 18.0))
+	_bloco(g, loja, _placas[1], Vector3(f * 5.6, 4.7, 0), Vector3(0.3, 1.4, 14.0))
+	_bloco(g, loja, _amarelo, Vector3(f * 5.62, 3.95, 0), Vector3(0.3, 0.14, 14.0))
+	var nome := _letreiro(loja, "SUPERMERCADO BOM PREÇO", Vector3(f * 5.8, 4.7, 0), 13.0, 0.012, 130.0)
+	nome.rotation.y = f * PI * 0.5
+	# Gondolas com produtos coloridos.
+	var cores: Array = [_placas[0], _placas[1], _placas[2], _amarelo, _laranja, _placas[4]]
+	for x: float in [-f * 3.9, -f * 1.4]:
+		for zg: float in [-5.0, 4.0]:
+			_solido(g, loja, _ferro, Vector3(x, 0.9, zg), Vector3(0.5, 1.8, 4.2))
+			for andar: int in range(3):
+				for i: int in range(9):
+					for s: float in [-1.0, 1.0]:
+						_bloco(g, loja, cores[(i + andar * 2) % cores.size()], Vector3(x + s * 0.34, 0.45 + andar * 0.55, zg - 1.84 + i * 0.46), Vector3(0.2, 0.34, 0.32))
+	# Caixa com esteira e atendente.
+	var caixa := Vector3(f * 2.6, 0, 4.6)
+	_solido(g, loja, _azul, caixa + Vector3(0, 0.5, 0), Vector3(0.9, 1.0, 2.4))
+	_bloco(g, loja, _escuro, caixa + Vector3(0, 1.02, 0), Vector3(0.6, 0.04, 2.2))
+	_bloco(g, loja, _ferro, caixa + Vector3(-f * 0.1, 1.25, 0.8), Vector3(0.35, 0.4, 0.4))
+	_bloco(g, loja, _placas[2], caixa + Vector3(-f * 0.95, 1.05, 0), Vector3(0.3, 0.7, 0.55))  # atendente
+	_bloco(g, loja, _marrom, caixa + Vector3(-f * 0.95, 1.6, 0), Vector3(0.28, 0.3, 0.28))
+	_bloco(g, loja, _escuro, caixa + Vector3(-f * 0.95, 0.4, 0), Vector3(0.26, 0.8, 0.45))
+	var aviso := _letreiro(loja, "CAIXA", caixa + Vector3(0, 2.4, 0), 1.2, 0.006, 25.0)
+	aviso.rotation.y = f * PI * 0.5
+	var loja_viva: Node3D = Mercado.new()
+	loja_viva.f = f
+	loja_viva.caixa = caixa + Vector3(f * 1.0, 0, 0)
+	loja.add_child(loja_viva)
+	_retirada(g, loja, Vector3(f * 4.4, 0, -4.0), f, "mercado")
+	var lampada := OmniLight3D.new()
+	lampada.position = Vector3(0, 3.4, 0)
+	lampada.omni_range = 11.0
+	lampada.light_energy = 1.1
+	lampada.distance_fade_enabled = true
+	lampada.distance_fade_begin = 35.0
+	loja.add_child(lampada)
+	_area_interna(loja, Vector3(10.5, 3.6, 17.5))
 
 
 func _camera_no_bar(corpo: Node3D, entrou: bool) -> void:
@@ -331,16 +431,23 @@ func _bloco(_g: Node3D, pai: Node3D, mat: Material, pos: Vector3, tam: Vector3) 
 
 
 func _calcadas(g: Node3D, chunk: Node3D, z_base: float) -> void:
+	var n: int = posmod(roundi(z_base / g.TAMANHO_CHUNK) - PRIMEIRA, PERIODO)
+	var cruza: bool = nova and Ruas.tem_cruzamento(n)
 	for i: int in range(4):
 		var z: float = z_base + 5.0 + i * 10.0
+		var comp: float = 10.0
+		if cruza and (i == 1 or i == 2):  # abre a calcada na boca da travessa
+			comp = 6.0
+			z += -2.0 if i == 1 else 2.0
 		var a: float = _angulo(g, z)
 		for lado: float in [-1.0, 1.0]:
 			var no := Node3D.new()
 			no.position = Vector3(g._x_estrada(z), 0.0, z) + Vector3(cos(a), 0.0, -sin(a)) * lado * 6.9
 			no.rotation.y = a
 			chunk.add_child(no)
-			_bloco(g, no, _calcada, Vector3(0, 0.05, 0), Vector3(3.0, 0.1, 10.0 / cos(a)))
-			if i == 1 and lado > 0.0:  # poste de luz
+			_bloco(g, no, _calcada, Vector3(0, 0.05, 0), Vector3(3.0, 0.1, comp / cos(a)))
+			# poste de luz (sai da frente da porta do mercado e das travessas)
+			if i == 1 and lado > 0.0 and not cruza and not (nova and n == CHUNK_MERCADO):
 				_bloco(g, no, _escuro, Vector3(1.2, 3.0, 0), Vector3(0.2, 6.0, 0.2))
 
 

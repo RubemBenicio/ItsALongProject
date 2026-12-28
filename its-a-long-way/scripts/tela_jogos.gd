@@ -137,7 +137,9 @@ func _cartao(slot: int) -> Button:
 		coluna.add_child(_texto("Slot vazio", 20, Color(CREME, 0.75)))
 		coluna.add_child(_texto("Nenhuma viagem guardada", 15, Color(CREME, 0.5)))
 	else:
-		var km: String = ("%.2f km rodados" % (float(dados.get("metros", 0.0)) / 1000.0)).replace(".", ",")
+		var km: String = ("%.2f km" % (float(dados.get("metros", 0.0)) / 1000.0)).replace(".", ",")
+		if Saves.cidade_nova():
+			km += "  •  R$ %d" % int(dados.get("dinheiro", 20))
 		coluna.add_child(_texto(km, 20, CREME))
 		coluna.add_child(_texto(str(dados.get("lugar", "Na estrada")), 15, Color(CREME, 0.75)))
 		coluna.add_child(_barra_tanque(float(dados.get("tanque", 1.0))))
