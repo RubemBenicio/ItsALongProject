@@ -6,12 +6,15 @@ extends CharacterBody3D
 ## - Pulo com a acao "ui_accept".
 ## - Gravidade padrao do projeto (get_gravity()).
 ## - Rotacao suave da camera via InputEventMouseMotion (yaw no corpo, pitch no SpringArm3D).
+## - E (KEY_E): entra no carro mais proximo (grupo "carro") dentro do raio
+##   DISTANCIA_ENTRAR_CARRO, chamando entrar_no_carro(jogador).
 
 const VELOCIDADE_MOVIMENTO: float = 5.0
 const VELOCIDADE_PULO: float = 4.5
 const VELOCIDADE_SUAVIZACAO: float = 15.0
 const SENSIBILIDADE_MOUSE: float = 0.002
 const LIMITE_PITCH_GRAUS: float = 80.0
+const DISTANCIA_ENTRAR_CARRO: float = 3.5
 const TECLAS_MOVIMENTO: Dictionary = {
 	"mover_frente": KEY_W,
 	"mover_tras": KEY_S,
@@ -29,6 +32,7 @@ var _pitch_max: float = deg_to_rad(LIMITE_PITCH_GRAUS)
 
 func _ready() -> void:
 	_registrar_acoes_movimento()
+	_registrar_acao_entrar_carro()
 	_alvo_yaw = rotation.y
 	_alvo_pitch = _spring_arm.rotation.x
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -44,7 +48,20 @@ func _registrar_acoes_movimento() -> void:
 		InputMap.action_add_event(nome_acao, tecla)
 
 
+func _registrar_acao_entrar_carro() -> void:
+	if InputMap.has_action("entrar_no_carro"):
+		return
+	InputMap.add_action("entrar_no_carro")
+	var tecla := InputEventKey.new()
+	tecla.keycode = KEY_E
+	InputMap.action_add_event("entrar_no_carro", tecla)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("entrar_no_carro"):
+		_tentar_entrar_no_carro()
+		return
+
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().quit()
@@ -88,3 +105,22 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, VELOCIDADE_MOVIMENTO)
 
 	move_and_slide()
+
+
+## Procura o carro do grupo "carro" mais proximo dentro do raio e chama
+## entrar_no_carro(self). O proprio carro desativa visibilidade/colisao do
+## jogador e liga a camera do SpringArm3D; ao sair (KEY_E no carro), o
+## jogador reaparece ao lado do carro.
+func _tentar_entrar_no_carro() -> void:
+	var carro_mais_perto: Node3D = null
+	var menor_distancia: float = DISTANCIA_ENTRAR_CARRO
+	for no: Node in get_tree().get_nodes_in_group("carro"):
+		var carro: Node3D = no as Node3D
+		if carro == null or not carro.has_method("entrar_no_carro"):
+			continue
+		var distancia: float = global_position.distance_to(carro.global_position)
+		if distancia < menor_distancia:
+			menor_distancia = distancia
+			carro_mais_perto = carro
+	if carro_mais_perto != null:
+		carro_mais_perto.call("entrar_no_carro", self)
