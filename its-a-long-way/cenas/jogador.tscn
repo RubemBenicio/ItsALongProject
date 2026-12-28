@@ -1,24 +1,23 @@
 [gd_scene format=3 uid="uid://bxk10m2gpyk7p"]
 
-[ext_resource type="Script" uid="uid://ld6xlf8u0wyd" path="res://scripts/jogador.gd" id="1_jogador"]
-[ext_resource type="PackedScene" uid="uid://bpfkwk72p7kjg" path="res://resources/human_body.glb" id="2_corpo"]
+[ext_resource type="Script" uid="uid://cssb0jthojpq0" path="res://scripts/personagem.gd" id="1_script"]
+[ext_resource type="PackedScene" uid="uid://dsigvkd5fpqk4" path="res://resources/personagem_animado.glb" id="2_modelo"]
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_colisao"]
-radius = 0.38
-height = 1.75
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_jogador"]
+radius = 0.3
+height = 1.8
 
-[node name="Jogador" type="CharacterBody3D" unique_id=1428777806 groups=["jogador"]]
-script = ExtResource("1_jogador")
+[node name="Jogador" type="CharacterBody3D" groups=["jogador"]]
+script = ExtResource("1_script")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=352912569]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.875, 0)
-shape = SubResource("CapsuleShape3D_colisao")
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_jogador")
 
-[node name="CorpoHumano" parent="." unique_id=2084982756 instance=ExtResource("2_corpo")]
-transform = Transform3D(-0.3915865, 0, 0, 0, 0.3915865, 0, 0, 0, -0.3915865, 0, 0, 0)
+[node name="Modelo" parent="." instance=ExtResource("2_modelo")]
 
-[node name="SpringArm3D" type="SpringArm3D" parent="." unique_id=440794394]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+[node name="SpringArm3D" type="SpringArm3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 spring_length = 4.0
 
-[node name="Camera3D" type="Camera3D" parent="SpringArm3D" unique_id=2080072451]
+[node name="Camera3D" type="Camera3D" parent="SpringArm3D"]
