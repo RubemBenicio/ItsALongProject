@@ -1,18 +1,24 @@
 extends Node
-## Combustivel, abastecimento no posto, buzina (F), salvar onde parou e as
+## Combustivel, abastecimento no posto, buzina (F), salvar nos 2 jogos e as
 ## placas verdes de Tarrafas. O menu.gd cria este no sozinho.
 
 const Sons = preload("res://scripts/sons.gd")
 const Aviso = preload("res://scripts/aviso_combustivel.gd")
-const ARQUIVO: String = "user://viagem.cfg"
+const Saves = preload("res://scripts/saves.gd")
+## true = o jogo atual tambem salva sozinho (ao pausar, sair e a cada 10 s).
+## false = so salva quando voce clicar em Salvar.
+const AUTOSALVAR: bool = true
 const AUTONOMIA: float = 4000.0    # metros com o tanque cheio
 const VEL_RESERVA: float = 2.5     # m/s sem combustivel (da para chegar no posto)
 const ALCANCE_BOMBA: float = 3.2   # distancia do centro do carro ate a bomba
 const PLACA_ANTES: float = 150.0   # a placa fica a tantos metros da cidade
 
 var tanque: float = 1.0
+var metros: float = 0.0
+var slot: int = 0  # jogo aberto (0 = ainda no menu inicial)
 var hud: bool = true  # o menu muda nas Configuracoes
 var _carro: CharacterBody3D
+var _jogador: Node3D
 var _gerador: Node3D
 var _ativo: bool = false
 var _pronto: bool = false
@@ -43,58 +49,87 @@ func _ready() -> void:
 	_cinza = _tinta(Color(0.45, 0.47, 0.5))
 
 
-## Chamado pelo menu antes de abrir a capa: volta para onde voce parou.
+## Chamado pelo menu antes da capa. Nao move nada: a capa fica sempre no posto.
 func preparar(carro: Node3D, jogador: Node3D) -> void:
 	_carro = carro as CharacterBody3D
+	_jogador = jogador
 	for no: Node in get_tree().current_scene.find_children("*", "Node3D", true, false):
 		if no.has_method("_x_estrada"):
 			_gerador = no
 			break
+
+
+## Abre um dos jogos. "novo" = comeca do posto com o tanque cheio.
+func abrir(numero: int, novo: bool) -> void:
 	if _carro == null:
 		return
-	var cfg := ConfigFile.new()
-	if cfg.load(ARQUIVO) == OK:
-		tanque = clampf(float(cfg.get_value("viagem", "tanque", 1.0)), 0.0, 1.0)
-		var lugar: Variant = cfg.get_value("viagem", "carro", null)
-		if lugar is Transform3D and _gerador != null:
-			_carro.global_transform = lugar
-			_carro.velocity = Vector3.ZERO
-			if _carro.global_basis.z.z > 0.0:  # a frente do carro e -Z
-				_carro.rotate_y(PI)
-			# cria o mundo em volta do carro antes de mostrar
-			_gerador._atualizar_chunks()
-			while not _gerador._fila_decoracoes.is_empty():
-				_gerador._decorar_proximo()
-			if jogador != null:
-				var giro := Basis(Vector3.UP, _carro.global_rotation.y)
-				jogador.global_position = _carro.global_position + giro * Vector3(2.2, 0.2, 0.0)
-				jogador.rotation.y = _carro.global_rotation.y
-				jogador.set("_alvo_yaw", _carro.global_rotation.y)
+	slot = numero
+	var dados: Dictionary = {} if novo else Saves.ler(numero)
+	tanque = clampf(float(dados.get("tanque", 1.0)), 0.0, 1.0)
+	metros = float(dados.get("metros", 0.0))
+	var lugar: Variant = dados.get("carro")
+	if lugar is Transform3D and _gerador != null:
+		_ir_para(lugar)
 	_ultima = _carro.global_position
 	_pronto = true
+	Saves.marcar_ultimo(numero)
+	if novo:
+		salvar()
 
 
-func salvar() -> bool:
-	if not _pronto or not is_instance_valid(_carro) or _carro.global_position.y < -2.0:
+## Leva carro e personagem para o ponto salvo.
+func _ir_para(lugar: Transform3D) -> void:
+	_carro.global_transform = lugar
+	_carro.velocity = Vector3.ZERO
+	if _carro.global_basis.z.z > 0.0:  # a frente do carro e -Z
+		_carro.rotate_y(PI)
+	if _jogador != null:
+		var giro := Basis(Vector3.UP, _carro.global_rotation.y)
+		_jogador.global_position = _carro.global_position + giro * Vector3(2.2, 0.2, 0.0)
+		_jogador.rotation.y = _carro.global_rotation.y
+		_jogador.set("_alvo_yaw", _carro.global_rotation.y)
+	# cria o mundo em volta do carro antes de mostrar
+	_gerador._atualizar_chunks()
+	while not _gerador._fila_decoracoes.is_empty():
+		_gerador._decorar_proximo()
+
+
+## Salva no jogo "destino" (0 = o que esta aberto) e passa a continuar nele.
+func salvar(destino: int = 0) -> bool:
+	var numero: int = destino if destino > 0 else slot
+	if numero <= 0 or not _pronto or not is_instance_valid(_carro) or _carro.global_position.y < -2.0:
 		return false
-	var cfg := ConfigFile.new()
-	cfg.set_value("viagem", "carro", _carro.global_transform)
-	cfg.set_value("viagem", "tanque", tanque)
-	return cfg.save(ARQUIVO) == OK
+	var dados: Dictionary = {
+		"carro": _carro.global_transform,
+		"tanque": tanque,
+		"metros": metros,
+		"lugar": _nome_do_lugar(),
+		"quando": Saves.agora(),
+	}
+	if not Saves.gravar(numero, dados):
+		return false
+	slot = numero
+	Saves.marcar_ultimo(numero)
+	return true
+
+
+func autosalvar() -> void:
+	if AUTOSALVAR:
+		salvar()
+
+
+func _nome_do_lugar() -> String:
+	if _gerador == null:
+		return "Na estrada"
+	var indice: int = int(floor(_carro.global_position.z / 40.0))
+	if _gerador._cidade.eh_cidade(indice):
+		return "Em Tarrafas"
+	return "No posto" if _gerador._tem_posto(indice) else "Na estrada"
 
 
 func _notification(o_que: int) -> void:
 	if o_que == NOTIFICATION_WM_CLOSE_REQUEST:
-		salvar()
-
-
-## F10 apaga o ponto salvo e recomeca no posto inicial.
-func _unhandled_key_input(event: InputEvent) -> void:
-	var tecla := event as InputEventKey
-	if _ativo and tecla.pressed and not tecla.echo and tecla.keycode == KEY_F10:
-		_pronto = false
-		DirAccess.remove_absolute(ARQUIVO)
-		get_tree().reload_current_scene()
+		autosalvar()
 
 
 ## Chamado pelo menu a cada quadro. "ativo" = jogando (sem capa nem pausa).
@@ -109,14 +144,15 @@ func atualizar(velocimetro: Control, ativo: bool, delta: float) -> void:
 			_buzina.stop()
 	if not dirigindo:
 		_aviso.mostrar("", tanque)
-	if not _pronto:
-		return
-	_atualizar_placas()
+	if _carro != null:
+		_atualizar_placas()  # tambem aparecem na capa
 	if not _ativo:
 		return
 	var passo: Vector3 = _carro.global_position - _ultima
 	passo.y = 0.0
 	_ultima = _carro.global_position
+	if passo.length() < 5.0:
+		metros += passo.length()
 	if dirigindo and passo.length() < 5.0:
 		tanque = maxf(tanque - passo.length() / AUTONOMIA, 0.0)
 	var estado: String = ""
@@ -140,7 +176,7 @@ func atualizar(velocimetro: Control, ativo: bool, delta: float) -> void:
 	_tempo += delta
 	if _tempo > 10.0:
 		_tempo = 0.0
-		salvar()
+		autosalvar()
 
 
 func _physics_process(_delta: float) -> void:

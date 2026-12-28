@@ -4,6 +4,8 @@ extends Node
 ## deixe-o como ULTIMO da lista e anexe este script.
 
 const ARQUIVO: String = "user://dados.cfg"
+const Saves = preload("res://scripts/saves.gd")
+const TelaJogos = preload("res://scripts/tela_jogos.gd")
 const ROXO := Color(0.19, 0.08, 0.22)
 const ROSA := Color(0.62, 0.24, 0.42)
 const LARANJA := Color(1.0, 0.52, 0.18)
@@ -22,6 +24,10 @@ var _velocimetro: Control
 const Viagem = preload("res://scripts/viagem.gd")
 var _viagem: Node
 var _botao_salvar: Button
+var _texto_jogo_pausa: Label
+var _botao_zerar: Button
+var _jogos: Control            # tela dos 2 jogos salvos
+var _modo_jogos: String = ""
 var _texto_hora: Label
 var _texto_fps: Label
 var _camera_capa: Camera3D
@@ -30,8 +36,6 @@ var _enfeites: Node3D
 var _jogador: Node3D
 var _carro: Node3D
 var _lugar_jogador: Transform3D
-var _ultima_posicao: Vector3
-var _metros: float = 0.0
 var _sombras: bool = true
 var _ver_fps: bool = false
 var _ver_hud: bool = true  # velocimetro e avisos
@@ -40,6 +44,7 @@ var _abas: TabContainer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Saves.importar_antigo()
 	_carregar()
 	_criar_interface()
 	_interface.visible = false
@@ -78,8 +83,7 @@ func _abrir_capa() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_camera_jogo = get_viewport().get_camera_3d()
 	if _carro != null and _jogador != null:
-		var c: Vector3 = _carro.global_position
-		_ultima_posicao = c
+		var c: Vector3 = _carro.global_position  # sempre o posto do inicio
 		_lugar_jogador = _jogador.global_transform
 		var giro := Basis(Vector3.UP, _carro.global_rotation.y)
 		_jogador.global_position = c + giro * Vector3(1.4, 0.0, -1.2)
@@ -97,7 +101,29 @@ func _abrir_capa() -> void:
 	_atualizar_textos()
 
 
+## JOGAR continua o ultimo jogo; sem nenhum save, comeca o Jogo 1.
 func _jogar() -> void:
+	var numero: int = Saves.ultimo()
+	_iniciar(maxi(numero, 1), numero == 0)
+
+
+## Tela escura, leva para o ponto salvo e so entao mostra o jogo.
+func _iniciar(numero: int, novo: bool) -> void:
+	if _estado != "capa":
+		return
+	_estado = "carregando"
+	var cortina := CanvasLayer.new()
+	cortina.layer = 90
+	var preto := ColorRect.new()
+	preto.color = Color.BLACK
+	preto.modulate.a = 0.0
+	cortina.add_child(preto)
+	add_child(cortina)
+	preto.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var escurecer: Tween = cortina.create_tween()
+	escurecer.tween_property(preto, "modulate:a", 1.0, 0.3)
+	await escurecer.finished
+	_capa.visible = false
 	if _jogador != null and _camera_capa != null:
 		_jogador.global_transform = _lugar_jogador
 	if _camera_capa != null:
@@ -108,8 +134,29 @@ func _jogar() -> void:
 		_enfeites = null
 	if _camera_jogo != null:
 		_camera_jogo.current = true
-	_capa.visible = false
+	_viagem.abrir(numero, novo)
+	get_tree().paused = false
+	for i: int in range(6):  # carro e personagem assentam no chao
+		await get_tree().physics_frame
 	_continuar()
+	var clarear: Tween = cortina.create_tween()
+	clarear.tween_property(preto, "modulate:a", 0.0, 0.35)
+	clarear.tween_callback(cortina.queue_free)
+
+
+func _abrir_jogos(modo: String) -> void:
+	_modo_jogos = modo
+	_jogos.abrir(modo, _viagem.slot if _viagem.slot > 0 else Saves.ultimo())
+
+
+func _escolheu_jogo(numero: int) -> void:
+	if _modo_jogos == "salvar":
+		var certo: bool = _viagem.salvar(numero)
+		_salvar_opcoes()
+		_atualizar_textos()
+		_texto_jogo_pausa.text = "Salvo no Jogo %d ✓" % numero if certo else "Não foi possível salvar"
+	else:
+		_iniciar(numero, _modo_jogos == "novo")
 
 
 func _pausar() -> void:
@@ -117,8 +164,8 @@ func _pausar() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pausa.visible = true
-	_atualizar_textos()
 	_salvar()
+	_atualizar_textos()
 
 
 func _continuar() -> void:
@@ -135,14 +182,6 @@ func _voltar_ao_inicio() -> void:
 	get_tree().reload_current_scene()
 
 
-func _salvar_agora() -> void:
-	_salvar()
-	_botao_salvar.text = "Salvo!" if _viagem.salvar() else "Falhou"
-	# o tempo conta mesmo com o jogo pausado
-	await get_tree().create_timer(1.5).timeout
-	_botao_salvar.text = "Salvar"
-
-
 func _sair() -> void:
 	_salvar()
 	get_tree().quit()
@@ -154,7 +193,9 @@ func _input(event: InputEvent) -> void:
 	if (event as InputEventKey).keycode != KEY_ESCAPE:
 		return
 	get_viewport().set_input_as_handled()
-	if _janela.visible:
+	if _jogos.visible:
+		_jogos.voltar_um_passo()
+	elif _janela.visible:
 		_janela.visible = false
 	elif _estado == "jogo":
 		_pausar()
@@ -169,13 +210,6 @@ func _process(_delta: float) -> void:
 	_texto_fps.visible = _ver_fps
 	if _ver_fps:
 		_texto_fps.text = "%d FPS" % Engine.get_frames_per_second()
-	if _estado != "jogo" or _carro == null:
-		return
-	var passo: Vector3 = _carro.global_position - _ultima_posicao
-	passo.y = 0.0
-	if passo.length() < 5.0:
-		_metros += passo.length()
-	_ultima_posicao = _carro.global_position
 
 
 # ---------------- Interface ----------------
@@ -225,6 +259,10 @@ func _criar_interface() -> void:
 	_criar_capa()
 	_criar_pausa()
 	_criar_janela()
+	_jogos = TelaJogos.new()
+	_interface.add_child(_jogos)
+	_jogos.escolhido.connect(_escolheu_jogo)
+	_jogos.visibility_changed.connect(_esconder_fundo)
 	_texto_fps = _texto("", 16, Color(0.6, 1.0, 0.5))
 	_interface.add_child(_texto_fps)
 	_texto_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -283,6 +321,8 @@ func _criar_capa() -> void:
 	jogar.custom_minimum_size.y = 62.0
 	jogar.add_theme_font_size_override("font_size", 28)
 	coluna.add_child(jogar)
+	coluna.add_child(_botao("Carregar jogo", _abrir_jogos.bind("carregar"), 260.0))
+	coluna.add_child(_botao("Novo jogo", _abrir_jogos.bind("novo"), 260.0))
 	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
 	coluna.add_child(_botao("Sair", _sair, 260.0))
 	for botao: Button in coluna.get_children():
@@ -300,7 +340,8 @@ func _criar_capa() -> void:
 	canto.offset_bottom = -32.0
 	_texto_distancia = _texto("", 20, LARANJA)
 	canto.add_child(_texto_distancia)
-	canto.add_child(_botao("Zerar distância", _zerar, 0.0))
+	_botao_zerar = _botao("Zerar distância", _zerar, 0.0)
+	canto.add_child(_botao_zerar)
 
 
 ## Botao sem caixa pesada: so acende em laranja quando o mouse esta em cima.
@@ -339,13 +380,16 @@ func _criar_pausa() -> void:
 	var titulo: Label = _texto("PAUSADO", 34, LARANJA)
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	coluna.add_child(titulo)
+	_texto_jogo_pausa = _texto("", 16)
+	_texto_jogo_pausa.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	coluna.add_child(_texto_jogo_pausa)
 	coluna.add_child(_botao("Continuar", _continuar, 260.0))
 	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
 	coluna.add_child(_botao("Menu principal", _voltar_ao_inicio, 260.0))
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 10)
 	coluna.add_child(linha)
-	_botao_salvar = _botao("Salvar", _salvar_agora, 125.0)
+	_botao_salvar = _botao("Salvar", _abrir_jogos.bind("salvar"), 125.0)
 	linha.add_child(_botao_salvar)
 	linha.add_child(_botao("Sair do jogo", _sair, 125.0))
 
@@ -364,9 +408,7 @@ func _criar_janela() -> void:
 	_janela = CenterContainer.new()
 	_janela.visible = false
 	_interface.add_child(_janela)
-	_janela.visibility_changed.connect(func() -> void:
-		_capa.visible = _estado == "capa" and not _janela.visible
-		_pausa.visible = _estado == "pausa" and not _janela.visible)
+	_janela.visibility_changed.connect(_esconder_fundo)
 	_janela.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var painel := PanelContainer.new()
 	painel.custom_minimum_size = Vector2(380.0, 0.0)
@@ -374,6 +416,13 @@ func _criar_janela() -> void:
 	_janela_caixa = VBoxContainer.new()
 	_janela_caixa.add_theme_constant_override("separation", 10)
 	painel.add_child(_janela_caixa)
+
+
+## Com uma janela aberta, a capa e a pausa somem de tras.
+func _esconder_fundo() -> void:
+	var aberta: bool = _janela.visible or (_jogos != null and _jogos.visible)
+	_capa.visible = _estado == "capa" and not aberta
+	_pausa.visible = _estado == "pausa" and not aberta
 
 
 func _opcao(nome: String, ligado: bool, acao: Callable) -> CheckButton:
@@ -447,7 +496,7 @@ func _montar_config() -> void:
 func _mudar_sombras(ligado: bool) -> void:
 	_sombras = ligado
 	_aplicar_sombras()
-	_salvar()
+	_salvar_opcoes()
 
 
 func _aplicar_sombras() -> void:
@@ -457,12 +506,12 @@ func _aplicar_sombras() -> void:
 
 func _mudar_fps(ligado: bool) -> void:
 	_ver_fps = ligado
-	_salvar()
+	_salvar_opcoes()
 
 
 func _mudar_hud(ligado: bool) -> void:
 	_ver_hud = ligado
-	_salvar()
+	_salvar_opcoes()
 
 
 func _mudar_tela(ligado: bool) -> void:
@@ -470,16 +519,28 @@ func _mudar_tela(ligado: bool) -> void:
 		DisplayServer.WINDOW_MODE_FULLSCREEN if ligado else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
+## Zera a quilometragem do jogo mostrado na capa (o do botao JOGAR).
 func _zerar() -> void:
-	_metros = 0.0
-	_salvar()
+	var numero: int = Saves.ultimo()
+	if numero == 0:
+		return
+	var dados: Dictionary = Saves.ler(numero)
+	dados["metros"] = 0.0
+	Saves.gravar(numero, dados)
 	_atualizar_textos()
 
 
 func _atualizar_textos() -> void:
-	_texto_distancia.text = "Distância rodada: %.2f km" % (_metros / 1000.0)
-	if _texto_distancia_pausa != null:
-		_texto_distancia_pausa.text = _texto_distancia.text
+	var numero: int = Saves.ultimo()
+	_botao_zerar.visible = numero > 0
+	if numero == 0:
+		_texto_distancia.text = "Nenhum jogo salvo"
+	else:
+		var km: float = float(Saves.ler(numero).get("metros", 0.0)) / 1000.0
+		_texto_distancia.text = "Jogo %d  ·  %.2f km rodados" % [numero, km]
+	if _viagem.slot > 0:
+		_texto_distancia_pausa.text = "Distância rodada: %.2f km" % (_viagem.metros / 1000.0)
+		_texto_jogo_pausa.text = "Jogo %d em andamento" % _viagem.slot
 	_texto_hora.text = "17:%02d" % (Time.get_ticks_msec() / 60000 % 60)
 
 
@@ -487,21 +548,25 @@ func _carregar() -> void:
 	var dados := ConfigFile.new()
 	if dados.load(ARQUIVO) != OK:
 		return
-	_metros = dados.get_value("jogo", "metros", 0.0)
 	_sombras = dados.get_value("jogo", "sombras", true)
 	_ver_fps = dados.get_value("jogo", "fps", false)
 	_ver_hud = dados.get_value("jogo", "hud", true)
 
 
-func _salvar() -> void:
-	if _viagem != null:
-		_viagem.salvar()
+func _salvar_opcoes() -> void:
 	var dados := ConfigFile.new()
-	dados.set_value("jogo", "metros", _metros)
+	dados.load(ARQUIVO)  # mantem o "ultimo jogo usado"
 	dados.set_value("jogo", "sombras", _sombras)
 	dados.set_value("jogo", "fps", _ver_fps)
 	dados.set_value("jogo", "hud", _ver_hud)
 	dados.save(ARQUIVO)
+
+
+## Opcoes + jogo aberto. Na capa nao ha jogo aberto, entao o save nao muda.
+func _salvar() -> void:
+	if _viagem != null:
+		_viagem.autosalvar()
+	_salvar_opcoes()
 
 
 # ---------------- Enfeites da capa ----------------
