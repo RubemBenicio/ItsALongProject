@@ -28,6 +28,7 @@ var _ultima_posicao: Vector3
 var _metros: float = 0.0
 var _sombras: bool = true
 var _ver_fps: bool = false
+var _abas: TabContainer
 
 
 func _ready() -> void:
@@ -35,6 +36,13 @@ func _ready() -> void:
 	_carregar()
 	_criar_interface()
 	_interface.visible = false
+	var cortina := CanvasLayer.new()  # esconde a camera do boneco ate o menu abrir
+	cortina.layer = 90
+	var preto := ColorRect.new()
+	preto.color = Color.BLACK
+	cortina.add_child(preto)
+	add_child(cortina)
+	preto.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Deixa jogador e carro assentarem no chao antes de congelar.
 	for i: int in range(40):
 		await get_tree().physics_frame
@@ -42,6 +50,11 @@ func _ready() -> void:
 	_carro = get_tree().get_first_node_in_group("carro") as Node3D
 	_aplicar_sombras()
 	_abrir_capa()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var abrir: Tween = cortina.create_tween()
+	abrir.tween_property(preto, "modulate:a", 0.0, 0.35)
+	abrir.tween_callback(cortina.queue_free)
 
 
 func _abrir_capa() -> void:
@@ -53,13 +66,17 @@ func _abrir_capa() -> void:
 		var c: Vector3 = _carro.global_position
 		_ultima_posicao = c
 		_lugar_jogador = _jogador.global_transform
-		_jogador.global_position = c + Vector3(-2.3, 0.0, 0.8)
+		var giro := Basis(Vector3.UP, _carro.global_rotation.y)
+		_jogador.global_position = c + giro * Vector3(1.4, 0.0, -1.2)
 		_camera_capa = Camera3D.new()
 		add_child(_camera_capa)
-		_camera_capa.global_position = c + Vector3(-1.4, 1.8, 7.0)
-		_camera_capa.look_at(c + Vector3(-1.4, 1.3, -3.0))
+		_camera_capa.global_position = c + giro * Vector3(6.3, 10.0, 19.5)  # alto e a direita
+		_camera_capa.look_at(c + giro * Vector3(6.3, 7.2, -0.5))  # leve para baixo, com horizonte
 		_camera_capa.current = true
 		_criar_enfeites(c)
+		var enfeites: Variant = _enfeites
+		if enfeites is Node3D:  # gira os enfeites junto com o carro
+			enfeites.global_transform = Transform3D(giro, c - giro * c) * enfeites.global_transform
 	_interface.visible = true
 	_capa.visible = true
 	_atualizar_textos()
@@ -160,6 +177,12 @@ func _tema() -> Theme:
 		tema.set_color(cor, "Button", CREME)
 		tema.set_color(cor, "CheckButton", CREME)
 	tema.set_color("font_color", "Label", CREME)
+	tema.set_stylebox("tab_selected", "TabContainer", _caixa(LARANJA, CREME, 8))
+	tema.set_stylebox("tab_unselected", "TabContainer", _caixa(ROXO, ROSA, 8))
+	tema.set_stylebox("tab_hovered", "TabContainer", _caixa(ROSA, LARANJA, 8))
+	tema.set_stylebox("panel", "TabContainer", _caixa(ROXO, ROSA, 8))
+	tema.set_color("font_selected_color", "TabContainer", CREME)
+	tema.set_color("font_unselected_color", "TabContainer", CREME)
 	return tema
 
 
@@ -197,6 +220,8 @@ func _botao(conteudo: String, acao: Callable, largura: float = 170.0) -> Button:
 	botao.text = conteudo
 	botao.custom_minimum_size = Vector2(largura, 50.0)
 	botao.pressed.connect(acao)
+	botao.mouse_entered.connect(_animar.bind(botao, true))
+	botao.mouse_exited.connect(_animar.bind(botao, false))
 	return botao
 
 
@@ -208,43 +233,65 @@ func _criar_capa() -> void:
 	_capa.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var titulo: Label = _texto("IT'S A LONG WAY", 60, Color(1.0, 0.80, 0.42))
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_capa.add_child(titulo)
-	titulo.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	titulo.offset_top = 22.0
+	titulo.position = Vector2(48.0, 28.0)
 	var frase: Label = _texto("A estrada não acaba. O pôr do sol espera.", 18)
-	frase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_capa.add_child(frase)
-	frase.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	frase.offset_top = 100.0
-
-	_texto_hora = _texto("17:00", 34, LARANJA)
+	frase.position = Vector2(52.0, 112.0)
+	_texto_hora = _texto("17:00", 30, LARANJA)
 	_capa.add_child(_texto_hora)
-	_texto_hora.position = Vector2(24.0, 18.0)
+	_texto_hora.position = Vector2(52.0, 144.0)
 
-	var painel := PanelContainer.new()
-	painel.position = Vector2(24.0, 160.0)
-	painel.custom_minimum_size = Vector2(280.0, 0.0)
-	_capa.add_child(painel)
+	# Coluna a esquerda, embaixo.
 	var coluna := VBoxContainer.new()
-	painel.add_child(coluna)
-	_texto_distancia = _texto("", 22, LARANJA)
-	coluna.add_child(_texto_distancia)
-	coluna.add_child(_botao("Zerar distância", _zerar, 0.0))
-	coluna.add_child(_opcao("Sombras", _sombras, _mudar_sombras))
-	coluna.add_child(_opcao("Mostrar FPS", _ver_fps, _mudar_fps))
+	coluna.add_theme_constant_override("separation", 8)
+	_capa.add_child(coluna)
+	coluna.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	coluna.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	coluna.offset_left = 48.0
+	coluna.offset_right = 308.0
+	coluna.offset_top = -32.0
+	coluna.offset_bottom = -32.0
+	var jogar: Button = _botao("▶  JOGAR", _jogar, 260.0)
+	jogar.custom_minimum_size.y = 62.0
+	jogar.add_theme_font_size_override("font_size", 28)
+	coluna.add_child(jogar)
+	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
+	coluna.add_child(_botao("Sair", _sair, 260.0))
+	for botao: Button in coluna.get_children():
+		_estilo_coluna(botao)
 
-	var barra := HBoxContainer.new()
-	barra.alignment = BoxContainer.ALIGNMENT_CENTER
-	barra.add_theme_constant_override("separation", 20)
-	_capa.add_child(barra)
-	barra.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	barra.offset_top = -88.0
-	barra.offset_bottom = -28.0
-	barra.add_child(_botao("JOGAR", _jogar, 220.0))
-	barra.add_child(_botao("Controles", _abrir_controles))
-	barra.add_child(_botao("Configurações", _abrir_config))
-	barra.add_child(_botao("Sair", _sair))
+	# Quilometragem no canto de baixo, a direita.
+	var canto := VBoxContainer.new()
+	_capa.add_child(canto)
+	canto.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	canto.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	canto.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	canto.offset_left = -32.0
+	canto.offset_right = -32.0
+	canto.offset_top = -32.0
+	canto.offset_bottom = -32.0
+	_texto_distancia = _texto("", 20, LARANJA)
+	canto.add_child(_texto_distancia)
+	canto.add_child(_botao("Zerar distância", _zerar, 0.0))
+
+
+## Botao sem caixa pesada: so acende em laranja quando o mouse esta em cima.
+func _estilo_coluna(botao: Button) -> void:
+	botao.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	botao.add_theme_stylebox_override("normal", _caixa(Color(ROXO, 0.35), Color(ROXO, 0.0)))
+	botao.add_theme_stylebox_override("hover", _caixa(Color(LARANJA, 0.92), CREME))
+	botao.set_meta("esquerda", true)  # cresce para a direita
+
+
+## Cresce suavemente com o mouse em cima.
+func _animar(botao: Button, ligado: bool) -> void:
+	botao.pivot_offset = Vector2(0.0 if botao.has_meta("esquerda") else botao.size.x * 0.5, botao.size.y * 0.5)
+	if botao.has_meta("animacao"):
+		(botao.get_meta("animacao") as Tween).kill()
+	var animacao: Tween = botao.create_tween()
+	botao.set_meta("animacao", animacao)
+	animacao.tween_property(botao, "scale", Vector2.ONE * (1.12 if ligado else 1.0), 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func _criar_pausa() -> void:
@@ -266,7 +313,6 @@ func _criar_pausa() -> void:
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	coluna.add_child(titulo)
 	coluna.add_child(_botao("Continuar", _continuar, 260.0))
-	coluna.add_child(_botao("Controles", _abrir_controles, 260.0))
 	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
 	coluna.add_child(_botao("Menu principal", _voltar_ao_inicio, 260.0))
 	coluna.add_child(_botao("Sair do jogo", _sair, 260.0))
@@ -276,6 +322,9 @@ func _criar_janela() -> void:
 	_janela = CenterContainer.new()
 	_janela.visible = false
 	_interface.add_child(_janela)
+	_janela.visibility_changed.connect(func() -> void:
+		_capa.visible = _estado == "capa" and not _janela.visible
+		_pausa.visible = _estado == "pausa" and not _janela.visible)
 	_janela.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var painel := PanelContainer.new()
 	painel.custom_minimum_size = Vector2(380.0, 0.0)
@@ -300,20 +349,53 @@ func _limpar_janela(titulo: String) -> void:
 	_janela.visible = true
 
 
+## Configuracoes em abas. Montada uma vez, na primeira abertura.
 func _abrir_config() -> void:
-	_limpar_janela("Configurações")
-	_janela_caixa.add_child(_opcao("Sombras", _sombras, _mudar_sombras))
-	_janela_caixa.add_child(_opcao("Mostrar FPS", _ver_fps, _mudar_fps))
+	if _abas == null:
+		_montar_config()
+	_janela.visible = true
+
+
+## Usado pela tecla O: abre direto na aba Graficos.
+func abrir_graficos() -> void:
+	if _estado == "jogo":
+		_pausar()
+	_abrir_config()
+	_abas.current_tab = 0
+
+
+func _nova_aba(nome: String) -> VBoxContainer:
+	var aba := VBoxContainer.new()
+	aba.name = nome
+	aba.add_theme_constant_override("separation", 10)
+	_abas.add_child(aba)
+	return aba
+
+
+func _montar_config() -> void:
+	_janela_caixa.add_child(_texto("Configurações", 28, LARANJA))
+	_abas = TabContainer.new()
+	_abas.custom_minimum_size = Vector2(540.0, 400.0)
+	_janela_caixa.add_child(_abas)
+
+	var graficos: VBoxContainer = _nova_aba("Gráficos")
+	var audio: VBoxContainer = _nova_aba("Áudio")
+	var tela: VBoxContainer = _nova_aba("Tela")
+	var controles: VBoxContainer = _nova_aba("Controles")
+	for par: Array in [["Desempenho", graficos], ["Musica", audio]]:
+		var no: Node = get_parent().get_node_or_null(par[0])
+		if no == null:
+			continue
+		var conteudo: Control = no.call("pegar_conteudo")
+		conteudo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		(par[1] as Control).add_child(conteudo)
+
 	var cheia: bool = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	_janela_caixa.add_child(_opcao("Tela cheia", cheia, _mudar_tela))
-	_janela_caixa.add_child(_botao("Voltar", func() -> void: _janela.visible = false))
-
-
-func _abrir_controles() -> void:
-	_limpar_janela("Controles")
-	_janela_caixa.add_child(_texto(
+	tela.add_child(_opcao("Tela cheia", cheia, _mudar_tela))
+	controles.add_child(_texto(
 		"W A S D: andar e dirigir\nMouse: olhar\nE: entrar e sair do carro\n" +
-		"Espaço: pular / frear\nEsc: pausar", 18))
+		"Espaço: pular / frear\nV: primeira pessoa    H: pet\nC: carros    T: clima\n" +
+		"N / B / M: rádio\nO: gráficos    Esc: pausar", 18))
 	_janela_caixa.add_child(_botao("Voltar", func() -> void: _janela.visible = false))
 
 

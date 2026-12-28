@@ -5,7 +5,7 @@ extends Node
 const ALTURA_INICIAL: float = 14.0   # graus acima do horizonte
 const ALTURA_FINAL: float = 3.0
 const DURACAO_SEGUNDOS: float = 240.0  # tempo para o sol descer
-const DIRECAO_SOL: float = 165.0     # 180 = bem a frente do carro
+const DIRECAO_SOL: float = 345.0     # sol no lado +Z, para onde o carro comeca virado
 const SOMBRAS: bool = true           # mude para false se travar
 
 const CODIGO_CEU: String = """

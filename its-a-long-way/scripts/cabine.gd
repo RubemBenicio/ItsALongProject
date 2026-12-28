@@ -3,10 +3,10 @@ extends Node
 ## Ajustes na 1a pessoa: setas = lado/altura, PageUp/PageDown = frente/tras,
 ## Z/X = campo de visao, G = inverte a frente.
 
-const ARQUIVO: String = "user://cabine.cfg"
+const ARQUIVO: String = "user://cabine_v2.cfg"
 const PETS: Array[String] = ["nenhum", "caramelo", "urubu", "gato", "capivara", "galinha"]
 
-var ajuste: Dictionary = {"lado": 0.38, "altura": 1.2, "frente": 0.0, "fov": 75.0, "sentido": 1.0, "pet": 1}
+var ajuste: Dictionary = {"lado": 0.38, "altura": 1.2, "frente": 0.0, "fov": 75.0, "sentido": -1.0, "pet": 1}
 var _camera := Camera3D.new()
 var _anterior: Camera3D
 var _pet: Node3D

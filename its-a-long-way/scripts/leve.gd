@@ -14,6 +14,8 @@ var _materiais_prontos: bool = false
 func _ready() -> void:
 	get_viewport().scaling_3d_scale = ESCALA_3D
 	get_tree().root.mesh_lod_threshold = LOD_PIXELS
+	# Sombra de borda dura: menos leituras por pixel.
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	RenderingServer.directional_shadow_atlas_set_size(TAMANHO_SOMBRA, true)
 
 

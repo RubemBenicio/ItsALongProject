@@ -16,6 +16,7 @@ var _tempo_aviso: float = 0.0
 var _botao: Button
 var _painel: PanelContainer
 var _lista: ItemList
+var _coluna: VBoxContainer
 var _menu: Node
 
 
@@ -76,6 +77,11 @@ func _criar_lista(camada: CanvasLayer) -> void:
 	_painel.offset_top = 104.0
 	_painel.offset_bottom = -32.0
 	var coluna := VBoxContainer.new()
+	_coluna = coluna
+	var dados := ConfigFile.new()
+	dados.load("user://audio.cfg")  # se nao existir, usa o padrao
+	AudioServer.set_bus_volume_db(0, linear_to_db(float(dados.get_value("audio", "geral", 1.0))))
+	_som.volume_db = linear_to_db(float(dados.get_value("audio", "musica", db_to_linear(VOLUME_DB))))
 	coluna.add_theme_constant_override("separation", 8)
 	_painel.add_child(coluna)
 
@@ -96,14 +102,28 @@ func _criar_lista(camada: CanvasLayer) -> void:
 	_adicionar_controle(controles, "Tocar/Parar", _alternar)
 	_adicionar_controle(controles, "Próxima", func() -> void: _tocar(_atual + 1))
 
+	var rotulo_geral := Label.new()
+	rotulo_geral.text = "Volume geral"
+	coluna.add_child(rotulo_geral)
+	var geral := HSlider.new()
+	geral.max_value = 1.0
+	geral.step = 0.05
+	geral.value = db_to_linear(AudioServer.get_bus_volume_db(0))
+	geral.value_changed.connect(func(v: float) -> void:
+		AudioServer.set_bus_volume_db(0, linear_to_db(v))
+		_salvar_audio())
+	coluna.add_child(geral)
+
 	var rotulo := Label.new()
-	rotulo.text = "Volume"
+	rotulo.text = "Volume da música"
 	coluna.add_child(rotulo)
 	var volume := HSlider.new()
 	volume.max_value = 1.0
 	volume.step = 0.05
-	volume.value = db_to_linear(VOLUME_DB)
-	volume.value_changed.connect(func(v: float) -> void: _som.volume_db = linear_to_db(v))
+	volume.value = db_to_linear(_som.volume_db)
+	volume.value_changed.connect(func(v: float) -> void:
+		_som.volume_db = linear_to_db(v)
+		_salvar_audio())
 	coluna.add_child(volume)
 
 
@@ -112,6 +132,19 @@ func _adicionar_controle(pai: Control, texto: String, acao: Callable) -> void:
 	botao.text = texto
 	botao.pressed.connect(acao)
 	pai.add_child(botao)
+
+
+## O menu pega a lista e os volumes para colocar na aba Audio.
+func pegar_conteudo() -> Control:
+	_painel.remove_child(_coluna)
+	return _coluna
+
+
+func _salvar_audio() -> void:
+	var dados := ConfigFile.new()
+	dados.set_value("audio", "geral", db_to_linear(AudioServer.get_bus_volume_db(0)))
+	dados.set_value("audio", "musica", db_to_linear(_som.volume_db))
+	dados.save("user://audio.cfg")
 
 
 func _alternar() -> void:
@@ -142,8 +175,8 @@ func _avisar(texto: String) -> void:
 func _process(delta: float) -> void:
 	_tempo_aviso -= delta
 	_aviso.visible = _tempo_aviso > 0.0
-	_botao.visible = _menu != null and _menu.get("_estado") == "pausa"
-	if not _botao.visible:
+	_botao.visible = false  # o botao agora fica no menu de pausa
+	if _menu == null or _menu.get("_estado") != "pausa":
 		_painel.visible = false
 
 

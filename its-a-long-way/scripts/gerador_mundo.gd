@@ -239,7 +239,9 @@ func _ready() -> void:
 	_criar_materiais_transicao()
 	_carregar_natureza()
 	_cidade.preparar(self)
+	chunks_frente = 9  # na capa a camera ve longe; volta a 4 ao jogar
 	_gerar_chunks_iniciais()
+	_posicionar_inicio.call_deferred()  # depois que carro e jogador existem
 
 
 ## Gera os chunks iniciais ANTES do primeiro frame de fisica (chunks_atras
@@ -603,6 +605,7 @@ func _ligar_botao(no: Variant) -> void:
 
 
 func _esmaecer() -> void:
+	chunks_frente = 4
 	var camada := CanvasLayer.new()
 	camada.layer = 101
 	camada.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -621,6 +624,23 @@ func _esmaecer() -> void:
 	var animacao: Tween = camada.create_tween()
 	animacao.tween_property(tela, "modulate:a", 0.0, 0.4)
 	animacao.tween_callback(camada.queue_free)
+
+
+## Comeca no posto do chunk 0, virado para +Z (o lado com mais mapa e o sol).
+func _posicionar_inicio() -> void:
+	if not _chunks.has(0):
+		return
+	var posto := (_chunks[0] as Node3D).get_node_or_null("PostoCombustivel") as Node3D
+	var carro := get_tree().get_first_node_in_group("carro") as Node3D
+	var jogador := get_tree().get_first_node_in_group("jogador") as Node3D
+	if posto == null or carro == null or jogador == null:
+		return
+	var giro: float = posto.rotation.y + PI
+	# Lado do patio perto da estrada: jogador atras, carro logo a frente dele.
+	carro.global_transform = Transform3D(Basis(Vector3.UP, giro), posto.to_global(Vector3(-4.0, 0.2, 1.5)))
+	jogador.global_position = posto.to_global(Vector3(-4.0, 0.3, -4.0))
+	jogador.rotation.y = giro
+	jogador.set("_alvo_yaw", giro)
 
 
 func _tem_posto(indice: int) -> bool:

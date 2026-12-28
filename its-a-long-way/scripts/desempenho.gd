@@ -3,7 +3,7 @@ extends Node
 ## pausa, ou tecla O. Uso: no mundo.tscn, crie um no filho da raiz, tipo Node,
 ## chamado Desempenho, deixe-o por ULTIMO e anexe este script.
 
-const ARQUIVO: String = "user://graficos.cfg"
+const ARQUIVO: String = "user://graficos_v2.cfg"
 const VEGETACAO_MIUDA: Array[String] = ["capim", "grama", "flor", "arbusto"]
 # [fps, resolucao 3D, sombra (m), alcance, vegetacao miuda,
 #  arvores 3D, chuva/neve, relevo do chao]
@@ -25,6 +25,8 @@ var _controles: Array[HSlider] = []
 var _textos: Array[Label] = []
 var _menu: Node
 var _relogio: float = 0.0
+var _na_capa: bool = false
+var _rolagem: ScrollContainer
 var _em_foco: bool = true
 var _relogio_sol: float = 0.0
 var _luzes: Array[Node] = []  # guardadas para nao varrer o mapa todo segundo
@@ -33,6 +35,7 @@ var _luzes: Array[Node] = []  # guardadas para nao varrer o mapa todo segundo
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_valores = PERFIS["Frio"].duplicate()
+	_valores[0] = 60  # o jogo abre em 60 FPS; da para mudar em Graficos
 	var dados := ConfigFile.new()
 	if dados.load(ARQUIVO) == OK:
 		var salvos: Array = dados.get_value("graficos", "valores", [])
@@ -63,7 +66,10 @@ func _process(delta: float) -> void:
 		limite = mini(limite, 30)
 	Engine.max_fps = limite
 
-	_botao.visible = estado == "pausa" or estado == "capa"
+	if (estado == "capa") != _na_capa:
+		_na_capa = estado == "capa"
+		_aplicar_tudo()  # na capa o alcance e maior
+	_botao.visible = false  # o botao agora fica dentro dos menus
 	if estado == "jogo":
 		_painel.visible = false
 
@@ -128,10 +134,14 @@ func _aplicar_gerador() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O:
-		_painel.visible = not _painel.visible
-		Input.mouse_mode = (
-			Input.MOUSE_MODE_VISIBLE if _painel.visible or get_tree().paused
-			else Input.MOUSE_MODE_CAPTURED)
+		if _menu != null:
+			_menu.call("abrir_graficos")
+
+
+## O menu pega o conteudo para colocar na aba Graficos.
+func pegar_conteudo() -> Control:
+	_rolagem.get_parent().remove_child(_rolagem)
+	return _rolagem
 
 
 # ---------------- Aplicar ----------------
@@ -174,7 +184,7 @@ func _aplicar_objeto(id: int) -> void:
 		objeto.set_meta("alcance", objeto.visibility_range_end)
 	var alcance: float = objeto.get_meta("alcance")
 	if alcance > 0.0:
-		objeto.visibility_range_end = alcance * float(_valores[3])
+		objeto.visibility_range_end = alcance * (3.0 if _na_capa else float(_valores[3]))
 
 	var varios := objeto as MultiMeshInstance3D
 	if varios == null or varios.multimesh == null:
@@ -208,46 +218,83 @@ func _criar_interface() -> void:
 	_botao.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_botao.offset_left = 24.0
 	_botao.offset_right = 164.0
-	_botao.offset_top = -78.0
+	_botao.offset_top = -88.0  # mesma altura dos outros botoes
 	_botao.offset_bottom = -28.0
 
 	_painel = PanelContainer.new()
 	_painel.visible = false
-	raiz.add_child(_painel)
-	_painel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_painel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_painel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var centro := CenterContainer.new()
+	centro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(centro)
+	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	centro.add_child(_painel)
 	var coluna := VBoxContainer.new()
 	coluna.custom_minimum_size = Vector2(380.0, 0.0)
 	_painel.add_child(coluna)
 
-	var perfis := HBoxContainer.new()
-	perfis.alignment = BoxContainer.ALIGNMENT_CENTER
-	coluna.add_child(perfis)
+	var rolagem := ScrollContainer.new()
+	_rolagem = rolagem
+	rolagem.custom_minimum_size = Vector2(440.0, 340.0)
+	rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	coluna.add_child(rolagem)
+	var lista := VBoxContainer.new()
+	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rolagem.add_child(lista)
+
+	_titulo(lista, "FPS")
+	var ver_fps := CheckButton.new()
+	ver_fps.text = "Mostrar FPS"
+	if _menu != null and _menu.has_method("_mudar_fps"):
+		ver_fps.button_pressed = bool(_menu.get("_ver_fps"))
+		ver_fps.toggled.connect(Callable(_menu, "_mudar_fps"))
+	lista.add_child(ver_fps)
+
+	_controles.resize(NOMES.size())
+	_textos.resize(NOMES.size())
+	_opcao_barra(lista, 0)
+
+	_titulo(lista, "Perfis prontos")
+	var perfis := HFlowContainer.new()
+	lista.add_child(perfis)
 	for perfil: String in PERFIS:
 		var botao := Button.new()
 		botao.text = perfil
 		botao.pressed.connect(_usar_perfil.bind(perfil))
 		perfis.add_child(botao)
 
-	for i: int in range(NOMES.size()):
-		var texto := Label.new()
-		coluna.add_child(texto)
-		_textos.append(texto)
-		var barra := HSlider.new()
-		barra.min_value = LIMITES[i][0]
-		barra.max_value = LIMITES[i][1]
-		barra.step = LIMITES[i][2]
-		barra.value = _valores[i]
-		barra.value_changed.connect(_mudar.bind(i))
-		coluna.add_child(barra)
-		_controles.append(barra)
-		_escrever(i)
+	for secao: Array in [["Resolução", [1]], ["Sombras", [2]], ["Mundo", [3, 4, 5, 7]], ["Clima", [6]]]:
+		_titulo(lista, secao[0])
+		for i: int in secao[1]:
+			_opcao_barra(lista, i)
 
 	var fechar := Button.new()
 	fechar.text = "Fechar"
 	fechar.pressed.connect(func() -> void: _painel.visible = false)
 	coluna.add_child(fechar)
+
+
+func _titulo(pai: Control, texto: String) -> void:
+	pai.add_child(HSeparator.new())
+	var rotulo := Label.new()
+	rotulo.text = texto.to_upper()
+	rotulo.add_theme_color_override("font_color", Color(1.0, 0.62, 0.25))
+	rotulo.add_theme_font_size_override("font_size", 20)
+	pai.add_child(rotulo)
+
+
+func _opcao_barra(pai: Control, i: int) -> void:
+	var texto := Label.new()
+	pai.add_child(texto)
+	_textos[i] = texto
+	var barra := HSlider.new()
+	barra.min_value = LIMITES[i][0]
+	barra.max_value = LIMITES[i][1]
+	barra.step = LIMITES[i][2]
+	barra.value = _valores[i]
+	barra.value_changed.connect(_mudar.bind(i))
+	pai.add_child(barra)
+	_controles[i] = barra
+	_escrever(i)
 
 
 func _escrever(i: int) -> void:
