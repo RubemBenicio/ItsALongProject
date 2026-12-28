@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dtt7cmyrjqn82"
+path="res://.godot/imported/Jorge Vercillo - Que Nem Maré.mp3-eab26461a62315a54ed0d3210a375efa.mp3str"
+
+[deps]
+
+source_file="res://musicas/Jorge Vercillo - Que Nem Maré.mp3"
+dest_files=["res://.godot/imported/Jorge Vercillo - Que Nem Maré.mp3-eab26461a62315a54ed0d3210a375efa.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
