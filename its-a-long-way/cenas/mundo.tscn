@@ -1,9 +1,9 @@
-[gd_scene load_steps=19 format=3 uid="uid://bufn21u8grbsc"]
+[gd_scene format=3 uid="uid://bufn21u8grbsc"]
 
 [ext_resource type="PackedScene" path="res://cenas/jogador.tscn" id="1_jogador_cena"]
 [ext_resource type="PackedScene" uid="uid://cpxnj72cjlse" path="res://cenas/carro.tscn" id="2_carro_cena"]
-[ext_resource type="PackedScene" uid="uid://uifybehir5yq" path="res://cenas/hyundai_hb20.glb" id="3_hbp8a"]
-[ext_resource type="Script" path="res://scripts/gerador_mundo.gd" id="4_gerador"]
+[ext_resource type="PackedScene" uid="uid://uifybehir5yq" path="res://models/hyundai_hb20.glb" id="3_hbp8a"]
+[ext_resource type="Script" uid="uid://dpus6lunl12x2" path="res://scripts/gerador_mundo.gd" id="4_gerador"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_chao"]
 size = Vector3(120, 1, 120)

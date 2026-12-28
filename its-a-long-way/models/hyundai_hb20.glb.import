@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://uifybehir5yq"
-path="res://.godot/imported/hyundai_hb20.glb-285d003255749e57a03446883be4fc92.scn"
+path="res://.godot/imported/hyundai_hb20.glb-af61e15990aa9f80a93aa094315c1671.scn"
 
 [deps]
 
-source_file="res://cenas/hyundai_hb20.glb"
-dest_files=["res://.godot/imported/hyundai_hb20.glb-285d003255749e57a03446883be4fc92.scn"]
+source_file="res://models/hyundai_hb20.glb"
+dest_files=["res://.godot/imported/hyundai_hb20.glb-af61e15990aa9f80a93aa094315c1671.scn"]
 
 [params]
 
