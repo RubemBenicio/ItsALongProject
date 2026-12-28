@@ -40,7 +40,8 @@ surface_material_override/0 = SubResource("Material_tronco")
 [sub_resource type="StandardMaterial3D" id="Material_copa"]
 albedo_color = Color(0.13, 0.48, 0.2, 1)
 
-[sub_resource type="ConeMesh" id="ConeMesh_copa"]
+[sub_resource type="CylinderMesh" id="CylinderMesh_copa"]
+top_radius = 0.0
 bottom_radius = 1.1
 height = 2.6
 radial_segments = 8
@@ -142,7 +143,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore01"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Arvore02" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -5)
@@ -153,7 +154,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore02"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Arvore03" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 10)
@@ -164,7 +165,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore03"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Arvore04" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 25)
@@ -175,7 +176,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore04"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Arvore05" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, -12)
@@ -186,7 +187,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore05"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Arvore06" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 8)
@@ -197,7 +198,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore06"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Arvore07" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 22)
@@ -208,7 +209,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore07"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Arvore08" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 37)
@@ -219,7 +220,7 @@ mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore08"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
-mesh = SubResource("ConeMesh_copa")
+mesh = SubResource("CylinderMesh_copa")
 
 [node name="Carro" parent="." instance=ExtResource("2_carro_cena")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 1.5)
