@@ -1,8 +1,9 @@
-[gd_scene format=3 uid="uid://bufn21u8grbsc"]
+[gd_scene load_steps=19 format=3 uid="uid://bufn21u8grbsc"]
 
 [ext_resource type="PackedScene" path="res://cenas/jogador.tscn" id="1_jogador_cena"]
 [ext_resource type="PackedScene" uid="uid://cpxnj72cjlse" path="res://cenas/carro.tscn" id="2_carro_cena"]
 [ext_resource type="PackedScene" uid="uid://uifybehir5yq" path="res://cenas/hyundai_hb20.glb" id="3_hbp8a"]
+[ext_resource type="Script" path="res://scripts/gerador_mundo.gd" id="4_gerador"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_chao"]
 size = Vector3(120, 1, 120)
@@ -47,16 +48,10 @@ top_radius = 0.22
 bottom_radius = 0.28
 radial_segments = 8
 
-[sub_resource type="StandardMaterial3D" id="Material_copa"]
-albedo_color = Color(0.1, 0.42, 0.15, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_copa"]
-top_radius = 0.0
-bottom_radius = 1.1
-height = 2.6
-radial_segments = 8
-
 [node name="Mundo" type="Node3D" unique_id=1136741173]
+
+[node name="GeradorMundo" type="Node3D" parent="."]
+script = ExtResource("4_gerador")
 
 [node name="Chao" type="StaticBody3D" parent="." unique_id=263406823]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
