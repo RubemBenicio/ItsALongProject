@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bxk10m2gpyk7p"]
 
 [ext_resource type="Script" uid="uid://ld6xlf8u0wyd" path="res://scripts/jogador.gd" id="1_jogador"]
-[ext_resource type="PackedScene" uid="uid://bpfkwk72p7kjg" path="res://resources/human_body.glb" id="2_corpo"]
+[ext_resource type="PackedScene" path="res://animacoes/UAL1_Standard.glb" id="2_corpo"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_colisao"]
 radius = 0.38
@@ -15,7 +15,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.875, 0)
 shape = SubResource("CapsuleShape3D_colisao")
 
 [node name="CorpoHumano" parent="." unique_id=2084982756 instance=ExtResource("2_corpo")]
-transform = Transform3D(-0.3915865, 0, 0, 0, 0.3915865, 0, 0, 0, -0.3915865, 0, 0, 0)
+transform = Transform3D(-0.956955, 0, 0, 0, 0.956955, 0, 0, 0, -0.956955, 0, -0.000441, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="." unique_id=440794394]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
