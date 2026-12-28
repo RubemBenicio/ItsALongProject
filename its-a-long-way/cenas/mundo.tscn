@@ -12,6 +12,7 @@
 [ext_resource type="Script" uid="uid://bcy4ngvv8k1v7" path="res://scripts/lanterna.gd" id="10_pfgfe"]
 [ext_resource type="Script" uid="uid://d0asldf1mblyk" path="res://scripts/seletor_carro.gd" id="11_esbpk"]
 [ext_resource type="Script" uid="uid://caemisa82sptk" path="res://scripts/clima.gd" id="12_puycu"]
+[ext_resource type="Script" uid="uid://bebamn6joivc5" path="res://scripts/cabine.gd" id="13_8iuxu"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.18, 0.45, 0.86, 1)
@@ -86,3 +87,6 @@ script = ExtResource("11_esbpk")
 
 [node name="Clima" type="Node" parent="." unique_id=586953780]
 script = ExtResource("12_puycu")
+
+[node name="Cabine" type="Node" parent="." unique_id=651108780]
+script = ExtResource("13_8iuxu")
