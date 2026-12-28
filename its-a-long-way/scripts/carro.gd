@@ -30,6 +30,11 @@ const VELOCIDADE_ORBITA: float = 12.0
 const LIMITE_PITCH_MIN_GRAUS: float = -60.0
 const LIMITE_PITCH_MAX_GRAUS: float = 10.0
 const MATERIAL_HB20: String = "HB20"
+## Quebra-molas: limita a velocidade e faz o visual dar um pequeno pulo.
+const VELOCIDADE_QUEBRA_MOLAS: float = 6.0
+const DURACAO_LIMITE_QUEBRA_MOLAS: float = 0.6
+const DURACAO_PULO_QUEBRA_MOLAS: float = 0.45
+const ALTURA_PULO_QUEBRA_MOLAS: float = 0.28
 const TECLAS_CARRO: Dictionary = {
 	"carro_acelerar": KEY_W,
 	"carro_re": KEY_S,
@@ -47,7 +52,13 @@ var _momento_entrada_ms: int = 0
 var _alvo_orbita: Vector2 = Vector2.ZERO
 ## Jogador detectado pela Area3D de deteccao (ou null se ninguem perto).
 var jogador_perto: Node3D = null
+## Tempo restante com a velocidade limitada pelo quebra-molas.
+var _tempo_limite_quebra_molas: float = 0.0
+## Progresso do pulo visual do quebra-molas (-1 = parado).
+var _tempo_pulo_quebra_molas: float = -1.0
+var _altura_base_visual: float = 0.0
 
+@onready var _visual_carro: Node3D = get_node_or_null("VisualCarro") as Node3D
 @onready var _spring_arm: SpringArm3D = get_node_or_null("SpringArm3D") as SpringArm3D
 @onready var _camera_carro: Camera3D = (
 	_spring_arm.get_child(0) as Camera3D if _spring_arm != null else null
@@ -62,6 +73,8 @@ func _ready() -> void:
 		return
 	_remover_meshes_de_outros_modelos()
 	_registrar_acoes_carro()
+	if _visual_carro != null:
+		_altura_base_visual = _visual_carro.position.y
 	# A camera do carro comeca desativada; o jogador entra no carro depois.
 	if _spring_arm != null:
 		_spring_arm.visible = false
@@ -160,6 +173,29 @@ func _physics_process(delta: float) -> void:
 	else:
 		_velocidade_atual = move_toward(_velocidade_atual, 0.0, ATRITO * delta)
 
+	# Quebra-molas: mantem a velocidade em no maximo 6 m/s ao passar.
+	if _tempo_limite_quebra_molas > 0.0:
+		_velocidade_atual = clampf(
+			_velocidade_atual,
+			-VELOCIDADE_QUEBRA_MOLAS,
+			VELOCIDADE_QUEBRA_MOLAS
+		)
+		_tempo_limite_quebra_molas = maxf(_tempo_limite_quebra_molas - delta, 0.0)
+
+	# Pulo visual do quebra-molas (arco parabolico curto).
+	if _visual_carro != null:
+		if _tempo_pulo_quebra_molas >= 0.0:
+			_tempo_pulo_quebra_molas += delta
+			var progresso: float = _tempo_pulo_quebra_molas / DURACAO_PULO_QUEBRA_MOLAS
+			if progresso >= 1.0:
+				_tempo_pulo_quebra_molas = -1.0
+				_visual_carro.position.y = _altura_base_visual
+			else:
+				_visual_carro.position.y = (
+					_altura_base_visual
+					+ 4.0 * ALTURA_PULO_QUEBRA_MOLAS * progresso * (1.0 - progresso)
+				)
+
 	# Direcao (A/D): girar o corpo proporcional a velocidade atual.
 	# A = esquerda (rotacao Y positiva); D = direita (rotacao Y negativa).
 	var entrada_direcao: float = 0.0
@@ -184,6 +220,17 @@ func _physics_process(delta: float) -> void:
 	velocity.z = frente.z * _velocidade_atual
 
 	move_and_slide()
+
+
+## Chamada pela Area3D do quebra-molas: limita a velocidade e inicia o pulo.
+func aplicar_quebra_molas() -> void:
+	if not _dirigindo:
+		return
+	_tempo_limite_quebra_molas = DURACAO_LIMITE_QUEBRA_MOLAS
+	if absf(_velocidade_atual) > VELOCIDADE_QUEBRA_MOLAS:
+		_velocidade_atual = signf(_velocidade_atual) * VELOCIDADE_QUEBRA_MOLAS
+	if _tempo_pulo_quebra_molas < 0.0:
+		_tempo_pulo_quebra_molas = 0.0
 
 
 func _ao_jogador_area_entrar(corpo: Node3D) -> void:

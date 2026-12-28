@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://djvk3aitic541"
+path="res://.godot/imported/A linha e o linho - Gilberto Gil.mp3-ba5392a169514afd797b3d81c11b5225.mp3str"
+
+[deps]
+
+source_file="res://musicas/A linha e o linho - Gilberto Gil.mp3"
+dest_files=["res://.godot/imported/A linha e o linho - Gilberto Gil.mp3-ba5392a169514afd797b3d81c11b5225.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

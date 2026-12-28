@@ -9,6 +9,8 @@ extends Node3D
 ##   (esfera, cone, cilindro e caixa) e materiais coloridos compartilhados.
 ## - Perto da estrada: poucos nos com colisao. Longe: MultiMeshInstance3D
 ##   (sem colisao, com cores por instancia, sem sombra e com alcance reduzido).
+## - Posto de combustivel simples a cada 12 chunks, com patio, acessos,
+##   cobertura, bombas, loja e placa emissiva (sem novas luzes).
 ## - Nada de transparencia, luzes extras, sombras em vegetacao distante ou
 ##   texturas: o custo fica em poucos draw calls e poucos triangulos.
 
@@ -48,6 +50,20 @@ const AFASTAMENTO_COLISAO: float = 22.0
 const AFASTAMENTO_MAX: float = 120.0
 const AFASTAMENTO_POSTE: float = 5.0
 const ESPACO_POSTES: float = 10.0
+const DISTANCIA_MIN_ESTRADA: float = 8.0
+const INTERVALO_QUEBRA_MOLAS_CHUNKS: int = 4
+
+## Posto de combustivel: um a cada 12 chunks, sempre no lado +X da estrada.
+## O patio fica a POSTO_AFASTAMENTO_ESTRADA metros do centro da pista.
+const INTERVALO_POSTO_CHUNKS: int = 12
+const POSTO_AFASTAMENTO_ESTRADA: float = 11.0
+const POSTO_LARGURA_X: float = 14.0
+const POSTO_COMPRIMENTO_Z: float = 20.0
+const POSTO_ACESSO_OFFSET_Z: float = 5.5
+const POSTO_ACESSO_LARGURA: float = 4.4
+const POSTO_ACESSO_FOLGA_PISTA: float = 0.12
+const POSTO_BASE_Y: float = 0.10
+const POSTO_ACESSO_BASE_Y: float = 0.07
 
 ## Alcances de visibilidade (metros) para esconder o que esta longe.
 const VISIBILIDADE_CHAO: float = 180.0
@@ -108,12 +124,30 @@ const COR_FLOR_CACTO: Color = Color(0.98, 0.38, 0.52, 1)
 var _chunks: Dictionary = {}
 var _acumulador: float = 0.0
 
+## Estado temporario do posto durante a geracao do chunk atual.
+var _posto_ativo: bool = false
+var _posto_x_estrada: float = 0.0
+var _posto_z_centro: float = 0.0
+var _posto_angulo: float = 0.0
+var _posto_centro: Vector2 = Vector2.ZERO
+var _posto_acessos: Array[Dictionary] = []
+
 # --- Recursos compartilhados (criados uma unica vez em _ready) ---
 var _material_asfalto: StandardMaterial3D
 var _material_faixa: StandardMaterial3D
 var _material_faixa_branca: StandardMaterial3D
+var _material_pintura_preta: StandardMaterial3D
 var _material_poste: StandardMaterial3D
 var _material_poste_faixa: StandardMaterial3D
+var _material_posto_estrutura: StandardMaterial3D
+var _material_posto_cobertura: StandardMaterial3D
+var _material_posto_loja: StandardMaterial3D
+var _material_posto_telhado: StandardMaterial3D
+var _material_posto_bomba: StandardMaterial3D
+var _material_posto_detalhe: StandardMaterial3D
+var _material_posto_vidro: StandardMaterial3D
+var _material_posto_faixa: StandardMaterial3D
+var _material_placa_iluminada: StandardMaterial3D
 var _material_tronco: StandardMaterial3D
 var _material_tronco_selva: StandardMaterial3D
 var _material_copa: StandardMaterial3D
@@ -238,6 +272,8 @@ func _gerar_chunk(indice: int) -> Node3D:
 	var z_meio: float = z_base + TAMANHO_CHUNK * 0.5
 	var bioma: int = _bioma_do_chunk(indice)
 	var centro_chunk := Vector3(_x_estrada(z_meio), 0.0, z_meio)
+	_posto_ativo = _tem_posto(indice)
+	_posto_acessos.clear()
 
 	# Chao largo com colisao (cor do bioma).
 	var chao := StaticBody3D.new()
@@ -304,6 +340,8 @@ func _gerar_chunk(indice: int) -> Node3D:
 		var dx: float = _x_estrada(z_poste + 0.5) - _x_estrada(z_poste - 0.5)
 		var rotacao_poste := Basis(Vector3.UP, atan2(dx, 1.0))
 		for lado: float in [-1.0, 1.0]:
+			if _posto_ativo and lado > 0.0 and _posto_bloqueia_z_acesso(z_poste, z_meio):
+				continue
 			var deslocamento: Vector3 = rotacao_poste * Vector3(
 				lado * AFASTAMENTO_POSTE, 0.0, 0.0
 			)
@@ -324,9 +362,342 @@ func _gerar_chunk(indice: int) -> Node3D:
 	_criar_multimesh(chunk, "PostesMM", _mesh_caixa, _material_poste, postes, centro_chunk, VISIBILIDADE_OBJETO_PERTO)
 	_criar_multimesh(chunk, "FaixasPostesMM", _mesh_caixa, _material_poste_faixa, faixas_poste, centro_chunk, VISIBILIDADE_OBJETO_PERTO)
 
+	# Quebra-molas a cada 4 chunks, nunca no chunk inicial.
+	if indice != 0 and posmod(indice, INTERVALO_QUEBRA_MOLAS_CHUNKS) == 0:
+		_criar_quebra_molas(chunk, z_meio, centro_chunk)
+
+	# Posto de combustivel a cada 12 chunks, antes das decoracoes para que
+	# a vegetacao seja removida da area do posto e dos acessos.
+	if _posto_ativo:
+		_criar_posto_combustivel(chunk, z_meio)
+
 	# Decoracoes do bioma (com colisao perto da pista, MultiMesh longe).
 	_gerar_decoracoes(chunk, indice, z_base, bioma)
+	_posto_ativo = false
 	return chunk
+
+
+func _tem_posto(indice: int) -> bool:
+	return posmod(indice, INTERVALO_POSTO_CHUNKS) == 0
+
+
+func _posto_bloqueia_z_acesso(z: float, z_centro: float) -> bool:
+	var meia_largura: float = POSTO_ACESSO_LARGURA * 0.5 + 0.8
+	return (
+		absf(z - (z_centro - POSTO_ACESSO_OFFSET_Z)) <= meia_largura
+		or absf(z - (z_centro + POSTO_ACESSO_OFFSET_Z)) <= meia_largura
+	)
+
+
+## Distancia horizontal de um ponto ate o centro da estrada, testando
+## varios z proximos da curva de _x_estrada.
+func _distancia_estrada(x: float, z: float) -> float:
+	var menor: float = INF
+	for passo: int in range(-8, 9):
+		var z_teste: float = z + float(passo) * 0.5
+		var dx: float = x - _x_estrada(z_teste)
+		var dz: float = z - z_teste
+		var d2: float = dx * dx + dz * dz
+		if d2 < menor:
+			menor = d2
+	return sqrt(menor)
+
+
+func _criar_quebra_molas(chunk: Node3D, z_quebra: float, centro_chunk: Vector3) -> void:
+	var x_quebra: float = _x_estrada(z_quebra)
+	var dx: float = _x_estrada(z_quebra + 0.5) - _x_estrada(z_quebra - 0.5)
+	var angulo: float = atan2(dx, 1.0)
+	var rotacao := Basis(Vector3.UP, angulo)
+	var listras_amarelas: Array[Transform3D] = []
+	var listras_pretas: Array[Transform3D] = []
+	var quantidade_listras: int = 8
+	var largura_listra: float = LARGURA_ESTRADA / float(quantidade_listras)
+	for i: int in range(quantidade_listras):
+		var x_local: float = -LARGURA_ESTRADA * 0.5 + (float(i) + 0.5) * largura_listra
+		var deslocamento: Vector3 = rotacao * Vector3(x_local, 0.0, 0.0)
+		var transformacao := Transform3D(
+			rotacao * Basis.from_scale(Vector3(largura_listra, 0.08, 1.1)),
+			Vector3(x_quebra + deslocamento.x, 0.09, z_quebra + deslocamento.z)
+		)
+		if i % 2 == 0:
+			listras_amarelas.append(transformacao)
+		else:
+			listras_pretas.append(transformacao)
+	_criar_multimesh(chunk, "QuebraMolasAmareloMM", _mesh_caixa, _material_faixa, listras_amarelas, centro_chunk, VISIBILIDADE_OBJETO_PERTO)
+	_criar_multimesh(chunk, "QuebraMolasPretoMM", _mesh_caixa, _material_pintura_preta, listras_pretas, centro_chunk, VISIBILIDADE_OBJETO_PERTO)
+	var area := Area3D.new()
+	area.name = "QuebraMolasArea"
+	area.collision_layer = 0
+	area.collision_mask = 1
+	area.monitoring = true
+	area.monitorable = false
+	area.position = Vector3(x_quebra, 1.0, z_quebra)
+	area.rotation.y = angulo
+	var colisao := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = Vector3(LARGURA_ESTRADA + 0.6, 2.4, 1.8)
+	colisao.shape = forma
+	area.add_child(colisao)
+	area.body_entered.connect(_ao_corpo_entrar_quebra_molas)
+	chunk.add_child(area)
+
+
+func _ao_corpo_entrar_quebra_molas(corpo: Node3D) -> void:
+	if corpo != null and corpo.has_method("aplicar_quebra_molas"):
+		corpo.call("aplicar_quebra_molas")
+
+
+## Posto de combustivel em formas simples: patio de asfalto, dois acessos
+## ligados a pista, cobertura com quatro pilares, duas bombas com colisao,
+## loja com colisao e placa com material emissivo (sem luzes novas).
+func _criar_posto_combustivel(chunk: Node3D, z_centro: float) -> void:
+	var x_estrada: float = _x_estrada(z_centro)
+	var angulo: float = atan2(
+		_x_estrada(z_centro + 0.5) - _x_estrada(z_centro - 0.5), 1.0
+	)
+	_posto_x_estrada = x_estrada
+	_posto_z_centro = z_centro
+	_posto_angulo = angulo
+	var normal := Vector3(cos(angulo), 0.0, -sin(angulo))
+	var centro_patio: Vector3 = (
+		Vector3(x_estrada, 0.0, z_centro)
+		+ normal * (POSTO_AFASTAMENTO_ESTRADA + POSTO_LARGURA_X * 0.5)
+	)
+	_posto_centro = Vector2(centro_patio.x, centro_patio.z)
+	var posto := Node3D.new()
+	posto.name = "PostoCombustivel"
+	posto.position = centro_patio
+	posto.rotation.y = angulo
+	chunk.add_child(posto)
+	var alcance: float = VISIBILIDADE_OBJETO_PERTO
+
+	# Patio de asfalto.
+	_adicionar_malha(
+		posto, _mesh_caixa, _material_asfalto,
+		Vector3(0.0, POSTO_BASE_Y - 0.06, 0.0),
+		Vector3(POSTO_LARGURA_X, 0.12, POSTO_COMPRIMENTO_Z),
+		alcance, false
+	)
+
+	# Entrada e saida: cada acesso nasce na borda da pista, segue a normal
+	# local da estrada e termina sob o patio, sem invadir a pista.
+	for deslocamento: float in [-POSTO_ACESSO_OFFSET_Z, POSTO_ACESSO_OFFSET_Z]:
+		var acesso: Dictionary = _criar_dados_acesso_posto(
+			z_centro, centro_patio.x, centro_patio.z, angulo,
+			deslocamento, -POSTO_LARGURA_X * 0.5 + 0.5
+		)
+		_posto_acessos.append(acesso)
+		var origem: Vector2 = acesso["origem"]
+		var direcao: Vector2 = acesso["direcao"]
+		var comprimento: float = acesso["comprimento"]
+		var angulo_acesso: float = acesso["angulo"]
+		var meio: Vector2 = origem + direcao * (comprimento * 0.5)
+		_adicionar_malha(
+			posto, _mesh_caixa, _material_asfalto,
+			Vector3(meio.x, POSTO_ACESSO_BASE_Y * 0.5, meio.y),
+			Vector3(comprimento, POSTO_ACESSO_BASE_Y, POSTO_ACESSO_LARGURA),
+			alcance, false, Basis(Vector3.UP, angulo_acesso)
+		)
+
+	# Cobertura com quatro pilares e duas faixas de luz emissivas no teto.
+	var x_cobertura: float = -1.7
+	var largura_cobertura: float = 9.2
+	var comprimento_cobertura: float = 11.0
+	_adicionar_malha(
+		posto, _mesh_caixa, _material_posto_cobertura,
+		Vector3(x_cobertura, 5.35, 0.0),
+		Vector3(largura_cobertura, 0.5, comprimento_cobertura),
+		alcance, true
+	)
+	for lado_cobertura: float in [-1.0, 1.0]:
+		_adicionar_malha(
+			posto, _mesh_caixa, _material_posto_faixa,
+			Vector3(
+				x_cobertura + lado_cobertura * (largura_cobertura * 0.5 + 0.04),
+				5.24, 0.0
+			),
+			Vector3(0.10, 0.30, comprimento_cobertura + 0.10),
+			alcance, false
+		)
+	for x_pilar: float in [-5.6, 2.2]:
+		for z_pilar: float in [-4.7, 4.7]:
+			_adicionar_malha(
+				posto, _mesh_caixa, _material_posto_estrutura,
+				Vector3(x_pilar, 2.6, z_pilar),
+				Vector3(0.45, 5.0, 0.45),
+				alcance, false
+			)
+	for z_luz: float in [-3.6, 3.6]:
+		_adicionar_malha(
+			posto, _mesh_caixa, _material_placa_iluminada,
+			Vector3(x_cobertura, 5.07, z_luz),
+			Vector3(3.8, 0.06, 0.55),
+			alcance, false
+		)
+
+	# Ilha e duas bombas de combustivel com colisao, sob a cobertura.
+	var x_bomba: float = -1.7
+	_adicionar_malha(
+		posto, _mesh_caixa, _material_posto_detalhe,
+		Vector3(x_bomba, 0.19, 0.0),
+		Vector3(1.5, 0.18, 7.2),
+		alcance, false
+	)
+	for z_bomba: float in [-2.2, 2.2]:
+		var bomba := StaticBody3D.new()
+		bomba.name = "BombaCombustivel"
+		bomba.position = Vector3(x_bomba, 0.28, z_bomba)
+		posto.add_child(bomba)
+		var colisao_bomba := CollisionShape3D.new()
+		var forma_bomba := BoxShape3D.new()
+		forma_bomba.size = Vector3(0.9, 1.7, 0.7)
+		colisao_bomba.shape = forma_bomba
+		colisao_bomba.position = Vector3(0.0, 0.85, 0.0)
+		bomba.add_child(colisao_bomba)
+		_adicionar_malha(
+			bomba, _mesh_caixa, _material_posto_bomba,
+			Vector3(0.0, 0.85, 0.0), Vector3(0.9, 1.7, 0.7),
+			alcance, true
+		)
+		_adicionar_malha(
+			bomba, _mesh_caixa, _material_posto_faixa,
+			Vector3(0.0, 0.95, 0.0), Vector3(0.94, 0.16, 0.74),
+			alcance, false
+		)
+		_adicionar_malha(
+			bomba, _mesh_caixa, _material_posto_detalhe,
+			Vector3(0.0, 1.75, 0.0), Vector3(1.0, 0.16, 0.8),
+			alcance, false
+		)
+		_adicionar_malha(
+			bomba, _mesh_caixa, _material_posto_estrutura,
+			Vector3(-0.47, 1.3, 0.0), Vector3(0.06, 0.5, 0.44),
+			alcance, false
+		)
+
+	# Lojinha com colisao no fundo do patio, voltada para a estrada.
+	var loja := StaticBody3D.new()
+	loja.name = "LojaPosto"
+	loja.position = Vector3(5.1, POSTO_BASE_Y, 0.0)
+	posto.add_child(loja)
+	var colisao_loja := CollisionShape3D.new()
+	var forma_loja := BoxShape3D.new()
+	forma_loja.size = Vector3(3.2, 3.0, 9.0)
+	colisao_loja.shape = forma_loja
+	colisao_loja.position = Vector3(0.0, 1.5, 0.0)
+	loja.add_child(colisao_loja)
+	_adicionar_malha(
+		loja, _mesh_caixa, _material_posto_loja,
+		Vector3(0.0, 1.5, 0.0), Vector3(3.2, 3.0, 9.0),
+		alcance, true
+	)
+	_adicionar_malha(
+		loja, _mesh_caixa, _material_posto_telhado,
+		Vector3(0.0, 3.11, 0.0), Vector3(3.6, 0.22, 9.4),
+		alcance, false
+	)
+	_adicionar_malha(
+		loja, _mesh_caixa, _material_posto_faixa,
+		Vector3(0.0, 2.72, 0.0), Vector3(3.30, 0.16, 9.08),
+		alcance, false
+	)
+	_adicionar_malha(
+		loja, _mesh_caixa, _material_posto_estrutura,
+		Vector3(-1.62, 1.1, 2.6), Vector3(0.08, 2.0, 1.1),
+		alcance, false
+	)
+	_adicionar_malha(
+		loja, _mesh_caixa, _material_posto_vidro,
+		Vector3(-1.62, 1.55, -1.7), Vector3(0.08, 1.4, 3.8),
+		alcance, false
+	)
+
+	# Placa iluminada por emissao, junto a entrada do posto.
+	var x_placa: float = -5.4
+	var z_placa: float = -8.1
+	_adicionar_malha(
+		posto, _mesh_caixa, _material_posto_estrutura,
+		Vector3(x_placa, 2.6, z_placa), Vector3(0.28, 5.0, 0.28),
+		alcance, false
+	)
+	_adicionar_malha(
+		posto, _mesh_caixa, _material_posto_estrutura,
+		Vector3(x_placa, 5.45, z_placa), Vector3(0.44, 1.9, 3.4),
+		alcance, false
+	)
+	for lado_face: float in [-0.25, 0.25]:
+		_adicionar_malha(
+			posto, _mesh_caixa, _material_placa_iluminada,
+			Vector3(x_placa + lado_face, 5.45, z_placa),
+			Vector3(0.06, 1.6, 3.0),
+			alcance, false
+		)
+
+
+## Dados de um acesso em coordenadas locais do posto: origem na borda da
+## pista, direcao normal a estrada e comprimento ate o patio.
+func _criar_dados_acesso_posto(z_centro: float, centro_x: float, centro_z: float, angulo_estacao: float, deslocamento_z: float, x_alvo_local: float) -> Dictionary:
+	var z_acesso: float = z_centro + deslocamento_z
+	var x_acesso: float = _x_estrada(z_acesso)
+	var angulo_acesso: float = atan2(
+		_x_estrada(z_acesso + 0.5) - _x_estrada(z_acesso - 0.5), 1.0
+	)
+	var borda_x: float = x_acesso + cos(angulo_acesso) * (
+		LARGURA_ESTRADA * 0.5 + POSTO_ACESSO_FOLGA_PISTA
+	)
+	var borda_z: float = z_acesso - sin(angulo_acesso) * (
+		LARGURA_ESTRADA * 0.5 + POSTO_ACESSO_FOLGA_PISTA
+	)
+	var dx: float = borda_x - centro_x
+	var dz: float = borda_z - centro_z
+	var cos_estacao: float = cos(angulo_estacao)
+	var sin_estacao: float = sin(angulo_estacao)
+	var origem_local := Vector2(
+		dx * cos_estacao - dz * sin_estacao,
+		dx * sin_estacao + dz * cos_estacao
+	)
+	var delta: float = angulo_acesso - angulo_estacao
+	var direcao := Vector2(cos(delta), -sin(delta))
+	return {
+		"origem": origem_local,
+		"direcao": direcao,
+		"comprimento": (x_alvo_local - origem_local.x) / direcao.x,
+		"angulo": delta,
+	}
+
+
+## Verdadeiro se o ponto (ou o raio do objeto) cai no patio do posto ou
+## em um dos acessos, para remover toda a vegetacao dessas areas.
+func _ponto_bloqueado_pelo_posto(x: float, z: float, raio_objeto: float = 0.0) -> bool:
+	if not _posto_ativo:
+		return false
+	var margem: float = raio_objeto + 1.0
+	var dx: float = x - _posto_centro.x
+	var dz: float = z - _posto_centro.y
+	var cos_estacao: float = cos(_posto_angulo)
+	var sin_estacao: float = sin(_posto_angulo)
+	var x_local: float = dx * cos_estacao - dz * sin_estacao
+	var z_local: float = dx * sin_estacao + dz * cos_estacao
+	if (
+		absf(x_local) <= POSTO_LARGURA_X * 0.5 + margem
+		and absf(z_local) <= POSTO_COMPRIMENTO_Z * 0.5 + margem
+	):
+		return true
+	for acesso: Dictionary in _posto_acessos:
+		var origem: Vector2 = acesso["origem"]
+		var direcao: Vector2 = acesso["direcao"]
+		var comprimento: float = acesso["comprimento"]
+		var rel_x: float = x_local - origem.x
+		var rel_z: float = z_local - origem.y
+		var ao_longo: float = rel_x * direcao.x + rel_z * direcao.y
+		var atraves: float = -rel_x * direcao.y + rel_z * direcao.x
+		if (
+			ao_longo >= -margem
+			and ao_longo <= comprimento + margem
+			and absf(atraves) <= POSTO_ACESSO_LARGURA * 0.5 + margem
+		):
+			return true
+	return false
 
 
 func _gerar_decoracoes(chunk: Node3D, indice: int, z_base: float, bioma: int) -> void:
@@ -337,16 +708,16 @@ func _gerar_decoracoes(chunk: Node3D, indice: int, z_base: float, bioma: int) ->
 	match BIOMES[bioma]:
 		"floresta":
 			for i: int in range(6):
-				var pos_arvore: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				var pos_arvore: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO, 2.2)
 				chunk.add_child(_criar_arvore(pos_arvore, rng.randf_range(1.0, 1.3), _material_copa, "floresta"))
 			for i: int in range(2):
-				var pos_pinheiro: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				var pos_pinheiro: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO, 2.2)
 				chunk.add_child(_criar_pinheiro(pos_pinheiro, rng.randf_range(0.95, 1.2), false))
 			for i: int in range(3):
-				var pos_arbusto: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				var pos_arbusto: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO, 1.2)
 				chunk.add_child(_criar_arbusto(pos_arbusto, rng, "floresta"))
 			for i: int in range(2):
-				var pos_pedra: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				var pos_pedra: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO, 1.0)
 				chunk.add_child(_criar_pedra(pos_pedra, rng, "floresta"))
 			_gerar_mm_folhosas(chunk, rng, z_base, centro_chunk, 38, 1.0, 1.35, "floresta")
 			_gerar_mm_pinheiros(chunk, rng, z_base, centro_chunk, 12, 0.95, 1.25, false)
@@ -356,10 +727,10 @@ func _gerar_decoracoes(chunk: Node3D, indice: int, z_base: float, bioma: int) ->
 			_gerar_mm_capim(chunk, rng, z_base, centro_chunk, 24, "floresta")
 		"deserto":
 			for i: int in range(4):
-				var pos_cacto: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				var pos_cacto: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO, 1.6)
 				chunk.add_child(_criar_cacto(pos_cacto, rng))
 			for i: int in range(3):
-				var pos_pedra_deserto: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				var pos_pedra_deserto: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO, 1.0)
 				chunk.add_child(_criar_pedra(pos_pedra_deserto, rng, "deserto"))
 			_gerar_mm_cactos(chunk, rng, z_base, centro_chunk, 22)
 			_gerar_mm_pedras(chunk, rng, z_base, centro_chunk, 30, "deserto")
@@ -367,13 +738,13 @@ func _gerar_decoracoes(chunk: Node3D, indice: int, z_base: float, bioma: int) ->
 			_gerar_mm_capim(chunk, rng, z_base, centro_chunk, 14, "deserto")
 		"selva":
 			for i: int in range(8):
-				var pos_arvore_selva: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				var pos_arvore_selva: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO, 2.6)
 				chunk.add_child(_criar_arvore(pos_arvore_selva, rng.randf_range(1.35, 1.6), _material_copa_selva, "selva"))
 			for i: int in range(3):
-				var pos_arbusto_selva: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				var pos_arbusto_selva: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO, 1.2)
 				chunk.add_child(_criar_arbusto(pos_arbusto_selva, rng, "selva"))
 			for i: int in range(2):
-				var pos_pedra_selva: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				var pos_pedra_selva: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO, 1.0)
 				chunk.add_child(_criar_pedra(pos_pedra_selva, rng, "selva"))
 			_gerar_mm_folhosas(chunk, rng, z_base, centro_chunk, 40, 1.35, 1.65, "selva")
 			_gerar_mm_arbustos(chunk, rng, z_base, centro_chunk, 28, "selva")
@@ -382,23 +753,54 @@ func _gerar_decoracoes(chunk: Node3D, indice: int, z_base: float, bioma: int) ->
 			_gerar_mm_capim(chunk, rng, z_base, centro_chunk, 20, "selva")
 		"neve":
 			for i: int in range(8):
-				var pos_pinheiro_neve: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO)
+				var pos_pinheiro_neve: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_COLISAO, 2.0)
 				chunk.add_child(_criar_pinheiro(pos_pinheiro_neve, rng.randf_range(1.0, 1.25), true))
 			for i: int in range(3):
-				var pos_gelo: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO)
+				var pos_gelo: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_COLISAO, 1.0)
 				chunk.add_child(_criar_pedra(pos_gelo, rng, "neve"))
 			_gerar_mm_pinheiros(chunk, rng, z_base, centro_chunk, 42, 1.0, 1.3, true)
 			_gerar_mm_pedras(chunk, rng, z_base, centro_chunk, 24, "neve")
 
 
 ## Posicao X/Z aleatoria em um dos dois lados da estrada, dentro do chunk.
-func _posicao_decoracao(rng: RandomNumberGenerator, z_base: float, afastamento_min: float, afastamento_max: float) -> Vector3:
-	var z: float = z_base + rng.randf_range(1.0, TAMANHO_CHUNK - 1.0)
-	var lado: float = 1.0 if rng.randf() < 0.5 else -1.0
-	var afastamento: float = rng.randf_range(afastamento_min, afastamento_max)
-	var inclinacao: float = _x_estrada(z + 0.5) - _x_estrada(z - 0.5)
-	afastamento *= sqrt(1.0 + inclinacao * inclinacao)
-	return Vector3(_x_estrada(z) + lado * afastamento, 0.0, z)
+## Rejeita posicoes a menos de DISTANCIA_MIN_ESTRADA do centro considerando
+## o raio do objeto, para nada invadir a pista, e tambem posicoes sobre o
+## patio do posto ou seus acessos.
+func _posicao_decoracao(rng: RandomNumberGenerator, z_base: float, afastamento_min: float, afastamento_max: float, raio_objeto: float = 0.0) -> Vector3:
+	var distancia_minima: float = DISTANCIA_MIN_ESTRADA + raio_objeto
+	var minimo_efetivo: float = maxf(afastamento_min, distancia_minima + 0.5)
+	var maximo_efetivo: float = maxf(afastamento_max, minimo_efetivo + 4.0)
+	for tentativa: int in range(24):
+		var z: float = z_base + rng.randf_range(1.0, TAMANHO_CHUNK - 1.0)
+		var lado: float = 1.0 if rng.randf() < 0.5 else -1.0
+		var afastamento: float = rng.randf_range(minimo_efetivo, maximo_efetivo)
+		var inclinacao: float = _x_estrada(z + 0.5) - _x_estrada(z - 0.5)
+		afastamento *= sqrt(1.0 + inclinacao * inclinacao)
+		var x: float = _x_estrada(z) + lado * afastamento
+		if _distancia_estrada(x, z) < distancia_minima:
+			continue
+		if _ponto_bloqueado_pelo_posto(x, z, raio_objeto):
+			continue
+		return Vector3(x, 0.0, z)
+	# Fallback deterministico: procura fora do posto e a distancia segura.
+	var lados: Array[float] = [1.0, -1.0]
+	if _posto_ativo:
+		lados = [-1.0, 1.0]
+	for tentativa: int in range(32):
+		var z_final: float = z_base + 2.0 + float((tentativa * 7) % 36)
+		for lado_final: float in lados:
+			for passo: int in range(12):
+				var afastamento_final: float = distancia_minima + float(passo) * 5.0
+				var x_final: float = _x_estrada(z_final) + lado_final * afastamento_final
+				if _distancia_estrada(x_final, z_final) < distancia_minima:
+					continue
+				if _ponto_bloqueado_pelo_posto(x_final, z_final, raio_objeto):
+					continue
+				return Vector3(x_final, 0.0, z_final)
+	var z_emergencia: float = z_base + TAMANHO_CHUNK * 0.5
+	return Vector3(
+		_x_estrada(z_emergencia) - (distancia_minima + 80.0), 0.0, z_emergencia
+	)
 
 
 ## Cria um MultiMeshInstance3D com transformacoes em espaco de mundo (relativas
@@ -481,7 +883,7 @@ func _gerar_mm_folhosas(pai: Node3D, rng: RandomNumberGenerator, z_base: float, 
 	var dimensoes: Array[Vector3] = [FOLHOSA_BAIXA, FOLHOSA_MEDIA, FOLHOSA_TOPO]
 	var alturas: Array[float] = [FOLHOSA_BAIXA_Y, FOLHOSA_MEDIA_Y, FOLHOSA_TOPO_Y]
 	for i: int in range(quantidade):
-		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_COLISAO, AFASTAMENTO_MAX)
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_COLISAO, AFASTAMENTO_MAX, 2.4)
 		var s: float = rng.randf_range(escala_min, escala_max) * ESCALA_BASE_ARVORE
 		var rotacao := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
 		troncos.append(Transform3D(
@@ -510,7 +912,7 @@ func _gerar_mm_pinheiros(pai: Node3D, rng: RandomNumberGenerator, z_base: float,
 	var cor_tronco: Color = Color(0.33, 0.25, 0.20, 1.0) if com_neve else COR_TRONCO
 	var paleta_verde: Array[Color] = [COR_PINHEIRO, COR_PINHEIRO_CLARO, COR_PINHEIRO_CLARO]
 	for i: int in range(quantidade):
-		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_COLISAO, AFASTAMENTO_MAX)
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_COLISAO, AFASTAMENTO_MAX, 2.4)
 		var s: float = rng.randf_range(escala_min, escala_max) * ESCALA_BASE_PINHEIRO
 		var rotacao := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
 		troncos.append(Transform3D(
@@ -553,7 +955,7 @@ func _gerar_mm_arbustos(pai: Node3D, rng: RandomNumberGenerator, z_base: float, 
 	var transformacoes: Array[Transform3D] = []
 	var cores: Array[Color] = []
 	for i: int in range(quantidade):
-		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_MAX)
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_MAX, 1.3)
 		var cor_base: Color = COR_ARBUSTO
 		if tema == "deserto":
 			cor_base = COR_ARBUSTO_SECO
@@ -582,7 +984,7 @@ func _gerar_mm_pedras(pai: Node3D, rng: RandomNumberGenerator, z_base: float, ce
 	var transformacoes: Array[Transform3D] = []
 	var cores: Array[Color] = []
 	for i: int in range(quantidade):
-		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_MAX)
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.5, AFASTAMENTO_MAX, 0.9)
 		var sx: float = rng.randf_range(0.7, 1.6)
 		var sy: float = rng.randf_range(0.55, 1.1)
 		var sz: float = rng.randf_range(0.7, 1.6)
@@ -601,7 +1003,7 @@ func _gerar_mm_flores(pai: Node3D, rng: RandomNumberGenerator, z_base: float, ce
 	var grupo_amarelo: Array[Transform3D] = []
 	var grupo_extra: Array[Transform3D] = []
 	for i: int in range(quantidade):
-		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.0, 55.0)
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.0, 55.0, 0.7)
 		var escolha: int = rng.randi_range(0, 2)
 		var destino: Array[Transform3D] = grupo_rosa
 		if escolha == 1:
@@ -637,7 +1039,7 @@ func _gerar_mm_capim(pai: Node3D, rng: RandomNumberGenerator, z_base: float, cen
 	var transformacoes: Array[Transform3D] = []
 	var cores: Array[Color] = []
 	for i: int in range(quantidade):
-		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.0, 70.0)
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, 6.0, 70.0, 0.6)
 		for j: int in range(3):
 			var altura: float = rng.randf_range(0.45, 0.85)
 			var raio: float = rng.randf_range(0.10, 0.16)
@@ -662,7 +1064,7 @@ func _gerar_mm_cactos(pai: Node3D, rng: RandomNumberGenerator, z_base: float, ce
 	var flores: Array[Transform3D] = []
 	var cores_flor: Array[Color] = []
 	for i: int in range(quantidade):
-		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_MAX)
+		var pos: Vector3 = _posicao_decoracao(rng, z_base, AFASTAMENTO_MIN, AFASTAMENTO_MAX, 1.3)
 		var s: float = rng.randf_range(0.8, 1.15)
 		var rotacao := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
 		corpos.append(Transform3D(
@@ -938,8 +1340,21 @@ func _construir_recursos() -> void:
 	_material_asfalto = _criar_material(COR_ASFALTO, 0.9)
 	_material_faixa = _criar_material(COR_FAIXA, 0.7)
 	_material_faixa_branca = _criar_material(COR_FAIXA_BRANCA, 0.75)
+	_material_pintura_preta = _criar_material(Color(0.04, 0.04, 0.05, 1), 0.85)
 	_material_poste = _criar_material(COR_POSTE, 0.8)
 	_material_poste_faixa = _criar_material(COR_POSTE_FAIXA, 0.65)
+
+	_material_posto_estrutura = _criar_material(Color(0.20, 0.25, 0.31, 1), 0.75)
+	_material_posto_cobertura = _criar_material(Color(0.88, 0.90, 0.92, 1), 0.7)
+	_material_posto_loja = _criar_material(Color(0.86, 0.80, 0.68, 1), 0.9)
+	_material_posto_telhado = _criar_material(Color(0.12, 0.31, 0.52, 1), 0.8)
+	_material_posto_bomba = _criar_material(Color(0.82, 0.16, 0.12, 1), 0.6)
+	_material_posto_detalhe = _criar_material(Color(0.80, 0.82, 0.84, 1), 0.7)
+	_material_posto_vidro = _criar_material(Color(0.30, 0.58, 0.76, 1), 0.25)
+	_material_posto_faixa = _criar_material(Color(0.95, 0.55, 0.10, 1), 0.65)
+	_material_placa_iluminada = _criar_material_emissivo(
+		Color(1.0, 0.94, 0.72, 1), Color(1.0, 0.82, 0.35, 1), 2.4
+	)
 
 	_material_tronco = _criar_material(COR_TRONCO, 0.95)
 	_material_tronco_selva = _criar_material(COR_TRONCO_SELVA, 0.95)
@@ -1036,4 +1451,12 @@ func _criar_material(cor: Color, rugosidade: float = 0.9) -> StandardMaterial3D:
 	material.roughness = rugosidade
 	material.metallic = 0.0
 	material.metallic_specular = 0.2
+	return material
+
+
+func _criar_material_emissivo(cor: Color, cor_emissao: Color, energia: float) -> StandardMaterial3D:
+	var material: StandardMaterial3D = _criar_material(cor, 0.45)
+	material.emission_enabled = true
+	material.emission = cor_emissao
+	material.emission_energy_multiplier = energia
 	return material
