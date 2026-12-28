@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="ItsALongWay"
-run/main_scene="res://cenas/mundo.tscn"
+run/main_scene="uid://bufn21u8grbsc"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 

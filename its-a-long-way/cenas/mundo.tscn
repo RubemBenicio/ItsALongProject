@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bufn21u8grbsc"]
 
 [ext_resource type="PackedScene" uid="uid://bxk10m2gpyk7p" path="res://cenas/jogador.tscn" id="1_jogador_cena"]
-[ext_resource type="PackedScene" path="res://cenas/carro.tscn" id="2_carro_cena"]
+[ext_resource type="PackedScene" uid="uid://y8edc0p3p50y" path="res://cenas/carro.tscn" id="2_carro_cena"]
 [ext_resource type="Script" uid="uid://dpus6lunl12x2" path="res://scripts/gerador_mundo.gd" id="4_gerador"]
 [ext_resource type="Script" uid="uid://ujehf0qt6etk" path="res://scripts/por_do_sol.gd" id="4_hnnuc"]
 [ext_resource type="Script" uid="uid://th76eo8typm8" path="res://scripts/montanhas.gd" id="5_rdm2e"]
@@ -47,7 +47,7 @@ directional_shadow_max_distance = 70.0
 environment = SubResource("Environment_1")
 
 [node name="Carro" parent="." unique_id=1652805238 instance=ExtResource("2_carro_cena")]
-transform = Transform3D(0.9988793, 0, -0.047330007, 0, 1, 0, 0.047330007, 0, 0.9988793, 2.700789, 0, 1.4383352)
+transform = Transform3D(0.9988793, 0, -0.047330007, 0, 1, 0, 0.047330007, 0, 0.9988793, 2.701, 0, 1.438)
 wall_min_slide_angle = 3.1415927
 
 [node name="Jogador" parent="." unique_id=1794237505 instance=ExtResource("1_jogador_cena")]
