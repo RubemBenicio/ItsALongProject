@@ -46,6 +46,9 @@ const ALTURA_QUEBRA_MOLAS: float = 0.09
 const LARGURA_QUEBRA_MOLAS: float = 0.9
 const RIGIDEZ_MOLA: float = 95.0       # maior = suspensao mais dura
 const AMORTECEDOR: float = 7.0         # menor = balanca mais
+const INCLINACAO_CURVA: float = 0.16   # graus por m/s2 na curva (antes 0.38)
+const INCLINACAO_1A_PESSOA: float = 0.25  # fracao disso na primeira pessoa (0 = nada)
+const AMORTECEDOR_CURVA: float = 15.0  # segura o vai e volta lateral
 const TECLAS_CARRO: Dictionary = {
 	"carro_acelerar": KEY_W,
 	"carro_re": KEY_S,
@@ -465,13 +468,16 @@ func _atualizar_suspensao(delta: float) -> void:
 
 	var lateral: float = clampf(_velocidade_atual * _velocidade_atual * tan(deg_to_rad(_direcao_atual)) / ENTRE_EIXOS, -9.0, 9.0)
 	var alvo_arfagem: float = estrada.y + deg_to_rad(clampf(_aceleracao_sentida.x * 0.35, -2.5, 2.0))
-	var alvo_rolagem: float = deg_to_rad(-lateral * 0.38)
+	var alvo_rolagem: float = deg_to_rad(-lateral * INCLINACAO_CURVA)
+	# outra camera ativa enquanto dirige = primeira pessoa
+	if _camera_carro != null and not _camera_carro.current:
+		alvo_rolagem *= INCLINACAO_1A_PESSOA
 
 	_altura_vel += (RIGIDEZ_MOLA * (estrada.x - _altura) + AMORTECEDOR * (estrada_vel.x * 0.5 - _altura_vel)) * delta
 	_altura = clampf(_altura + _altura_vel * delta, -0.12, 0.16)
 	_arfagem_vel += (RIGIDEZ_MOLA * (alvo_arfagem - _arfagem) + AMORTECEDOR * (estrada_vel.y * 0.5 - _arfagem_vel)) * delta
 	_arfagem = clampf(_arfagem + _arfagem_vel * delta, -0.12, 0.12)
-	_rolagem_vel += (RIGIDEZ_MOLA * (alvo_rolagem - _rolagem) - AMORTECEDOR * _rolagem_vel) * delta
+	_rolagem_vel += (RIGIDEZ_MOLA * (alvo_rolagem - _rolagem) - AMORTECEDOR_CURVA * _rolagem_vel) * delta
 	_rolagem = clampf(_rolagem + _rolagem_vel * delta, -0.1, 0.1)
 
 	var giro := Basis.from_euler(Vector3(_arfagem, 0.0, _rolagem))

@@ -16,6 +16,12 @@ var _pausa: Control
 var _janela: Control          # configuracoes / controles
 var _janela_caixa: VBoxContainer
 var _texto_distancia: Label
+var _texto_distancia_pausa: Label
+const Velocimetro = preload("res://scripts/velocimetro.gd")
+var _velocimetro: Control
+const Viagem = preload("res://scripts/viagem.gd")
+var _viagem: Node
+var _botao_salvar: Button
 var _texto_hora: Label
 var _texto_fps: Label
 var _camera_capa: Camera3D
@@ -28,6 +34,7 @@ var _ultima_posicao: Vector3
 var _metros: float = 0.0
 var _sombras: bool = true
 var _ver_fps: bool = false
+var _ver_hud: bool = true  # velocimetro e avisos
 var _abas: TabContainer
 
 
@@ -36,6 +43,13 @@ func _ready() -> void:
 	_carregar()
 	_criar_interface()
 	_interface.visible = false
+	var painel := CanvasLayer.new()
+	add_child(painel)
+	_velocimetro = Velocimetro.new()
+	painel.add_child(_velocimetro)
+	_velocimetro.visible = false
+	_viagem = Viagem.new()
+	add_child(_viagem)
 	var cortina := CanvasLayer.new()  # esconde a camera do boneco ate o menu abrir
 	cortina.layer = 90
 	var preto := ColorRect.new()
@@ -48,6 +62,7 @@ func _ready() -> void:
 		await get_tree().physics_frame
 	_jogador = get_tree().get_first_node_in_group("jogador") as Node3D
 	_carro = get_tree().get_first_node_in_group("carro") as Node3D
+	_viagem.preparar(_carro, _jogador)
 	_aplicar_sombras()
 	_abrir_capa()
 	await get_tree().process_frame
@@ -102,6 +117,7 @@ func _pausar() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_pausa.visible = true
+	_atualizar_textos()
 	_salvar()
 
 
@@ -117,6 +133,14 @@ func _voltar_ao_inicio() -> void:
 	_salvar()
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _salvar_agora() -> void:
+	_salvar()
+	_botao_salvar.text = "Salvo!" if _viagem.salvar() else "Falhou"
+	# o tempo conta mesmo com o jogo pausado
+	await get_tree().create_timer(1.5).timeout
+	_botao_salvar.text = "Salvar"
 
 
 func _sair() -> void:
@@ -139,6 +163,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	_velocimetro.mostrar(_carro, _estado == "jogo" and _ver_hud)
+	_viagem.set("hud", _ver_hud)
+	_viagem.atualizar(_velocimetro, _estado == "jogo", _delta)
 	_texto_fps.visible = _ver_fps
 	if _ver_fps:
 		_texto_fps.text = "%d FPS" % Engine.get_frames_per_second()
@@ -315,7 +342,22 @@ func _criar_pausa() -> void:
 	coluna.add_child(_botao("Continuar", _continuar, 260.0))
 	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
 	coluna.add_child(_botao("Menu principal", _voltar_ao_inicio, 260.0))
-	coluna.add_child(_botao("Sair do jogo", _sair, 260.0))
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 10)
+	coluna.add_child(linha)
+	_botao_salvar = _botao("Salvar", _salvar_agora, 125.0)
+	linha.add_child(_botao_salvar)
+	linha.add_child(_botao("Sair do jogo", _sair, 125.0))
+
+	# Quilometragem no canto de baixo, a esquerda.
+	_texto_distancia_pausa = _texto("", 22, LARANJA)
+	_pausa.add_child(_texto_distancia_pausa)
+	_texto_distancia_pausa.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_texto_distancia_pausa.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_texto_distancia_pausa.offset_left = 32.0
+	_texto_distancia_pausa.offset_right = 32.0
+	_texto_distancia_pausa.offset_top = -32.0
+	_texto_distancia_pausa.offset_bottom = -32.0
 
 
 func _criar_janela() -> void:
@@ -392,6 +434,7 @@ func _montar_config() -> void:
 
 	var cheia: bool = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	tela.add_child(_opcao("Tela cheia", cheia, _mudar_tela))
+	tela.add_child(_opcao("Mostrar HUD (velocímetro e avisos)", _ver_hud, _mudar_hud))
 	controles.add_child(_texto(
 		"W A S D: andar e dirigir\nMouse: olhar\nE: entrar e sair do carro\n" +
 		"Espaço: pular / frear\nV: primeira pessoa    H: pet\nC: carros    T: clima\n" +
@@ -417,6 +460,11 @@ func _mudar_fps(ligado: bool) -> void:
 	_salvar()
 
 
+func _mudar_hud(ligado: bool) -> void:
+	_ver_hud = ligado
+	_salvar()
+
+
 func _mudar_tela(ligado: bool) -> void:
 	DisplayServer.window_set_mode(
 		DisplayServer.WINDOW_MODE_FULLSCREEN if ligado else DisplayServer.WINDOW_MODE_WINDOWED)
@@ -430,6 +478,8 @@ func _zerar() -> void:
 
 func _atualizar_textos() -> void:
 	_texto_distancia.text = "Distância rodada: %.2f km" % (_metros / 1000.0)
+	if _texto_distancia_pausa != null:
+		_texto_distancia_pausa.text = _texto_distancia.text
 	_texto_hora.text = "17:%02d" % (Time.get_ticks_msec() / 60000 % 60)
 
 
@@ -440,13 +490,17 @@ func _carregar() -> void:
 	_metros = dados.get_value("jogo", "metros", 0.0)
 	_sombras = dados.get_value("jogo", "sombras", true)
 	_ver_fps = dados.get_value("jogo", "fps", false)
+	_ver_hud = dados.get_value("jogo", "hud", true)
 
 
 func _salvar() -> void:
+	if _viagem != null:
+		_viagem.salvar()
 	var dados := ConfigFile.new()
 	dados.set_value("jogo", "metros", _metros)
 	dados.set_value("jogo", "sombras", _sombras)
 	dados.set_value("jogo", "fps", _ver_fps)
+	dados.set_value("jogo", "hud", _ver_hud)
 	dados.save(ARQUIVO)
 
 

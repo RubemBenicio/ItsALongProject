@@ -17,6 +17,8 @@ var _botao: Button
 var _painel: PanelContainer
 var _lista: ItemList
 var _coluna: VBoxContainer
+var _titulo_faixa: Label
+var _botao_tocar: Button
 var _menu: Node
 
 
@@ -85,53 +87,88 @@ func _criar_lista(camada: CanvasLayer) -> void:
 	coluna.add_theme_constant_override("separation", 8)
 	_painel.add_child(coluna)
 
+	coluna.add_theme_constant_override("separation", 10)
+
+	# Faixa atual em destaque.
+	var rotulo := Label.new()
+	rotulo.text = "TOCANDO AGORA"
+	rotulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rotulo.add_theme_font_size_override("font_size", 13)
+	rotulo.add_theme_color_override("font_color", Color(1.0, 0.62, 0.25))
+	coluna.add_child(rotulo)
+	_titulo_faixa = Label.new()
+	_titulo_faixa.text = "Nenhuma música"
+	_titulo_faixa.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_titulo_faixa.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_titulo_faixa.add_theme_font_size_override("font_size", 22)
+	coluna.add_child(_titulo_faixa)
+
+	var controles := HBoxContainer.new()
+	controles.alignment = BoxContainer.ALIGNMENT_CENTER
+	controles.add_theme_constant_override("separation", 14)
+	coluna.add_child(controles)
+	_adicionar_controle(controles, "◀◀", func() -> void: _tocar(_atual - 1))
+	_botao_tocar = _adicionar_controle(controles, "Pausar", _alternar)
+	_botao_tocar.custom_minimum_size.x = 130.0
+	_adicionar_controle(controles, "▶▶", func() -> void: _tocar(_atual + 1))
+
 	_lista = ItemList.new()
 	_lista.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lista.custom_minimum_size.y = 110.0
+	_lista.add_theme_constant_override("v_separation", 8)
+	var marcado := StyleBoxFlat.new()
+	marcado.bg_color = Color(1.0, 0.52, 0.18, 0.85)
+	marcado.set_corner_radius_all(6)
+	for nome: String in ["selected", "selected_focus"]:
+		_lista.add_theme_stylebox_override(nome, marcado)
+	_lista.add_theme_color_override("font_selected_color", Color.WHITE)
 	for faixa: String in _faixas:
-		_lista.add_item(faixa.get_file().get_basename())
+		_lista.add_item("   " + faixa.get_file().get_basename())
 	if _faixas.is_empty():
 		_lista.add_item("Pasta musicas vazia", null, false)
 	else:
 		_lista.item_selected.connect(_tocar)
 	coluna.add_child(_lista)
 
-	var controles := HBoxContainer.new()
-	controles.alignment = BoxContainer.ALIGNMENT_CENTER
-	coluna.add_child(controles)
-	_adicionar_controle(controles, "Anterior", func() -> void: _tocar(_atual - 1))
-	_adicionar_controle(controles, "Tocar/Parar", _alternar)
-	_adicionar_controle(controles, "Próxima", func() -> void: _tocar(_atual + 1))
+	# Volumes: nome, barra e porcentagem na mesma linha.
+	var grade := GridContainer.new()
+	grade.columns = 3
+	grade.add_theme_constant_override("h_separation", 12)
+	coluna.add_child(grade)
+	_barra_volume(grade, "Geral", db_to_linear(AudioServer.get_bus_volume_db(0)),
+		func(v: float) -> void: AudioServer.set_bus_volume_db(0, linear_to_db(v)))
+	_barra_volume(grade, "Música", db_to_linear(_som.volume_db),
+		func(v: float) -> void: _som.volume_db = linear_to_db(v))
 
-	var rotulo_geral := Label.new()
-	rotulo_geral.text = "Volume geral"
-	coluna.add_child(rotulo_geral)
-	var geral := HSlider.new()
-	geral.max_value = 1.0
-	geral.step = 0.05
-	geral.value = db_to_linear(AudioServer.get_bus_volume_db(0))
-	geral.value_changed.connect(func(v: float) -> void:
-		AudioServer.set_bus_volume_db(0, linear_to_db(v))
+
+func _barra_volume(grade: GridContainer, nome: String, valor: float, aplicar: Callable) -> void:
+	var texto := Label.new()
+	texto.text = nome
+	grade.add_child(texto)
+	var barra := HSlider.new()
+	barra.max_value = 1.0
+	barra.step = 0.05
+	barra.value = valor
+	barra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	barra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grade.add_child(barra)
+	var porcento := Label.new()
+	porcento.text = "%d%%" % roundi(barra.value * 100.0)
+	porcento.custom_minimum_size.x = 48.0
+	porcento.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grade.add_child(porcento)
+	barra.value_changed.connect(func(v: float) -> void:
+		aplicar.call(v)
+		porcento.text = "%d%%" % roundi(v * 100.0)
 		_salvar_audio())
-	coluna.add_child(geral)
-
-	var rotulo := Label.new()
-	rotulo.text = "Volume da música"
-	coluna.add_child(rotulo)
-	var volume := HSlider.new()
-	volume.max_value = 1.0
-	volume.step = 0.05
-	volume.value = db_to_linear(_som.volume_db)
-	volume.value_changed.connect(func(v: float) -> void:
-		_som.volume_db = linear_to_db(v)
-		_salvar_audio())
-	coluna.add_child(volume)
 
 
-func _adicionar_controle(pai: Control, texto: String, acao: Callable) -> void:
+func _adicionar_controle(pai: Control, texto: String, acao: Callable) -> Button:
 	var botao := Button.new()
 	botao.text = texto
 	botao.pressed.connect(acao)
 	pai.add_child(botao)
+	return botao
 
 
 ## O menu pega a lista e os volumes para colocar na aba Audio.
@@ -152,6 +189,7 @@ func _alternar() -> void:
 		_avisar("Coloque músicas na pasta musicas")
 		return
 	_som.stream_paused = not _som.stream_paused
+	_botao_tocar.text = "Tocar" if _som.stream_paused else "Pausar"
 	_avisar("Rádio desligado" if _som.stream_paused else "Rádio ligado")
 
 
@@ -164,6 +202,9 @@ func _tocar(indice: int) -> void:
 	_som.play()
 	if _lista != null:
 		_lista.select(_atual)
+		_lista.ensure_current_is_visible()
+	_titulo_faixa.text = _faixas[_atual].get_file().get_basename()
+	_botao_tocar.text = "Pausar"
 	_avisar("Rádio: " + _faixas[_atual].get_file().get_basename())
 
 
