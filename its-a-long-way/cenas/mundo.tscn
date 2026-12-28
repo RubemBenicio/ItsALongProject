@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://bufn21u8grbsc"]
+[gd_scene load_steps=18 format=3 uid="uid://bufn21u8grbsc"]
 
 [ext_resource type="PackedScene" path="res://cenas/jogador.tscn" id="1_jogador_cena"]
 [ext_resource type="PackedScene" uid="uid://cpxnj72cjlse" path="res://cenas/carro.tscn" id="2_carro_cena"]
@@ -7,14 +7,45 @@
 [sub_resource type="BoxShape3D" id="BoxShape3D_chao"]
 size = Vector3(120, 1, 120)
 
+[sub_resource type="StandardMaterial3D" id="Material_chao"]
+albedo_color = Color(0.18, 0.55, 0.2, 1)
+
 [sub_resource type="BoxMesh" id="BoxMesh_chao"]
 size = Vector3(120, 1, 120)
+
+[sub_resource type="StandardMaterial3D" id="Material_estrada"]
+albedo_color = Color(0.15, 0.15, 0.17, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_estrada"]
 size = Vector3(8, 0.06, 110)
 
+[sub_resource type="StandardMaterial3D" id="Material_faixa"]
+albedo_color = Color(0.95, 0.8, 0.1, 1)
+
 [sub_resource type="BoxMesh" id="BoxMesh_faixa"]
 size = Vector3(0.35, 0.02, 4)
+
+[sub_resource type="StandardMaterial3D" id="Material_tronco"]
+albedo_color = Color(0.4, 0.25, 0.12, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tronco"]
+top_radius = 0.22
+bottom_radius = 0.28
+height = 2
+radial_segments = 8
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_tronco"]
+radius = 0.28
+height = 2
+
+[sub_resource type="StandardMaterial3D" id="Material_copa"]
+albedo_color = Color(0.1, 0.42, 0.15, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_copa"]
+top_radius = 0.0
+bottom_radius = 1.1
+height = 2.6
+radial_segments = 8
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
@@ -24,6 +55,9 @@ sky_material = SubResource("ProceduralSkyMaterial_1")
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 2
 sky = SubResource("Sky_1")
+tonemap_mode = 2
+ambient_light_source = 1
+ambient_light_energy = 1.0
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_tronco"]
 top_radius = 0.22
@@ -45,66 +79,82 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 shape = SubResource("BoxShape3D_chao")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Chao" unique_id=1554526363]
+material_override = SubResource("Material_chao")
 mesh = SubResource("BoxMesh_chao")
 
 [node name="Estrada" type="MeshInstance3D" parent="." unique_id=2061648666]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+material_override = SubResource("Material_estrada")
 mesh = SubResource("BoxMesh_estrada")
 
 [node name="Faixa01" type="MeshInstance3D" parent="." unique_id=1368280328]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -52)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa02" type="MeshInstance3D" parent="." unique_id=1466265899]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -44)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa03" type="MeshInstance3D" parent="." unique_id=1988317716]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -36)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa04" type="MeshInstance3D" parent="." unique_id=1184497501]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -28)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa05" type="MeshInstance3D" parent="." unique_id=1945945112]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -20)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa06" type="MeshInstance3D" parent="." unique_id=1021699353]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -12)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa07" type="MeshInstance3D" parent="." unique_id=690574858]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, -4)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa08" type="MeshInstance3D" parent="." unique_id=499794308]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 4)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa09" type="MeshInstance3D" parent="." unique_id=277221899]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 12)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa10" type="MeshInstance3D" parent="." unique_id=938616627]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 20)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa11" type="MeshInstance3D" parent="." unique_id=512403406]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 28)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa12" type="MeshInstance3D" parent="." unique_id=13605013]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 36)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa13" type="MeshInstance3D" parent="." unique_id=822736920]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 44)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="Faixa14" type="MeshInstance3D" parent="." unique_id=74986034]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 52)
+material_override = SubResource("Material_faixa")
 mesh = SubResource("BoxMesh_faixa")
 
 [node name="DirecaoLuz" type="DirectionalLight3D" parent="." unique_id=1686419902]
@@ -113,92 +163,140 @@ transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1931290055]
 environment = SubResource("Environment_1")
 
-[node name="Arvore01" type="Node3D" parent="." unique_id=1397850816]
+[node name="Arvore01" type="StaticBody3D" parent="." unique_id=1397850816]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -20)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore01"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore01" unique_id=1871177181]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore01" unique_id=2128375101]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
-[node name="Arvore02" type="Node3D" parent="." unique_id=923846746]
+[node name="Arvore02" type="StaticBody3D" parent="." unique_id=923846746]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore02"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore02" unique_id=1617983911]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore02" unique_id=1311642907]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
-[node name="Arvore03" type="Node3D" parent="." unique_id=336767556]
+[node name="Arvore03" type="StaticBody3D" parent="." unique_id=336767556]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 10)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore03"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore03" unique_id=2108381264]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore03" unique_id=1454744235]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
-[node name="Arvore04" type="Node3D" parent="." unique_id=2084910789]
+[node name="Arvore04" type="StaticBody3D" parent="." unique_id=2084910789]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, 25)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore04"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore04" unique_id=1621869271]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore04" unique_id=644005864]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
-[node name="Arvore05" type="Node3D" parent="." unique_id=114205105]
+[node name="Arvore05" type="StaticBody3D" parent="." unique_id=114205105]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, -12)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore05"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore05" unique_id=2136452780]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore05" unique_id=90687745]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
-[node name="Arvore06" type="Node3D" parent="." unique_id=432618683]
+[node name="Arvore06" type="StaticBody3D" parent="." unique_id=432618683]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore06"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore06" unique_id=415097250]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore06" unique_id=1853705849]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
-[node name="Arvore07" type="Node3D" parent="." unique_id=1330810027]
+[node name="Arvore07" type="StaticBody3D" parent="." unique_id=1330810027]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 22)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore07"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore07" unique_id=328258096]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore07" unique_id=1727728802]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
-[node name="Arvore08" type="Node3D" parent="." unique_id=633006761]
+[node name="Arvore08" type="StaticBody3D" parent="." unique_id=633006761]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 37)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Arvore08"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CylinderShape3D_tronco")
 
 [node name="Tronco" type="MeshInstance3D" parent="Arvore08" unique_id=475051963]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = SubResource("Material_tronco")
 mesh = SubResource("CylinderMesh_tronco")
 
 [node name="Copa" type="MeshInstance3D" parent="Arvore08" unique_id=896125348]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.3, 0)
+material_override = SubResource("Material_copa")
 mesh = SubResource("CylinderMesh_copa")
 
 [node name="Carro" parent="." unique_id=1195389911 instance=ExtResource("2_carro_cena")]
