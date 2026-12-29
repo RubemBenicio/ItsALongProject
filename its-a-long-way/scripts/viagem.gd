@@ -5,6 +5,8 @@ extends Node
 const Sons = preload("res://scripts/sons.gd")
 const Aviso = preload("res://scripts/aviso_combustivel.gd")
 const Saves = preload("res://scripts/saves.gd")
+const Oficina = preload("res://scripts/oficina.gd")
+var oficina: Node
 ## true = o jogo atual tambem salva sozinho (ao pausar, sair e a cada 10 s).
 ## false = so salva quando voce clicar em Salvar.
 const AUTOSALVAR: bool = true
@@ -48,6 +50,9 @@ func _ready() -> void:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.disable_fog = true
 	_cinza = _tinta(Color(0.45, 0.47, 0.5))
+	oficina = Oficina.new()
+	oficina.viagem = self
+	add_child(oficina)
 
 
 ## Chamado pelo menu antes da capa. Nao move nada: a capa fica sempre no posto.
@@ -70,6 +75,7 @@ func abrir(numero: int, novo: bool) -> void:
 	var dados: Dictionary = {} if novo else Saves.ler(numero)
 	tanque = clampf(float(dados.get("tanque", 1.0)), 0.0, 1.0)
 	metros = float(dados.get("metros", 0.0))
+	oficina.importar(dados)
 	var lugar: Variant = dados.get("carro")
 	if lugar is Transform3D and _gerador != null:
 		_ir_para(lugar)
@@ -89,6 +95,7 @@ func abrir_multi(lugar: Transform3D) -> void:
 	slot = -1
 	tanque = 1.0
 	metros = 0.0
+	oficina.importar({})
 	_ir_para(lugar)
 	if entregas != null:
 		entregas.importar({})
@@ -125,6 +132,7 @@ func salvar(destino: int = 0) -> bool:
 		"lugar": _nome_do_lugar(),
 		"quando": Saves.agora(),
 	}
+	dados.merge(oficina.exportar())
 	if entregas != null:
 		dados.merge(entregas.exportar())
 	if not Saves.gravar(numero, dados):

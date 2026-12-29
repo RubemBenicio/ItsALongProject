@@ -2,6 +2,9 @@ extends Node
 # Menu de escolha de carro. Tecla C abre e fecha.
 # Coloque este script em um no do tipo Node dentro de mundo.tscn.
 
+const Otimizar = preload("res://scripts/otimizar.gd")
+const Rodas = preload("res://scripts/rodas.gd")
+const Volante = preload("res://scripts/volante.gd")
 const PASTA := "res://carros"
 const TECLA := KEY_C
 const SALVO := "user://carro.cfg"
@@ -28,6 +31,7 @@ func _ready() -> void:
 		push_warning("Seletor: nao achei o no ModeloHB20.")
 		return
 	config.load(SALVO)
+	_otimizar_hb20()
 	_criar_tela()
 	_trocar(config.get_value("carro", "escolhido", ""))
 
@@ -50,27 +54,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if hb20 == null or atual == null or get_tree().paused:
 		return
-	var carro := hb20.get_parent() as Node3D
-	var velocidade: float = carro.get_parent().get("_velocidade_atual")
+	var carro := hb20.get_parent().get_parent() as Node3D
+	var velocidade: float = carro.get("_velocidade_atual")
 	if absf(velocidade) < 0.2:
 		velocidade = 0.0
 	for anim in animadores:
 		anim.speed_scale = velocidade / 8.0
-	if velocidade == 0.0:
-		return
-	var eixo := carro.global_basis.x.normalized()
-	for roda in rodas:
-		var no: Node3D = roda.no
-		var centro: Vector3 = no.global_transform * (roda.centro as Vector3)
-		var giro := Basis(eixo, -velocidade * delta / float(roda.raio))
-		var t := no.global_transform
-		no.global_transform = Transform3D(giro * t.basis, centro + giro * (t.origin - centro))
+	# parado tambem vira as rodas
+	Rodas.mover(rodas, carro, velocidade, float(carro.get("_direcao_atual")), delta)
 
 
 func _preparar_rodas(modelo: Node3D) -> void:
 	rodas.clear()
 	animadores.clear()
 	_achar_rodas(modelo)
+	var carro := hb20.get_parent().get_parent() as Node3D
+	rodas = Rodas.separar(rodas, carro)
+	Rodas.preparar(rodas, carro)
 	print("Rodas encontradas em ", modelo.name, ": ", rodas.size())
 	if rodas.is_empty():
 		_tocar_animacoes(modelo)
@@ -221,6 +221,10 @@ func _trocar(caminho: String) -> void:
 	animadores.clear()
 	rodas.clear()
 
+	var corpo: Node = hb20.get_parent().get_parent()
+	if corpo.has_meta("volante"):
+		corpo.remove_meta("volante")
+
 	if novo == null:
 		escolhido = ""
 		hb20.visible = true   # as rodas dele sao giradas pelo carro.gd
@@ -232,6 +236,18 @@ func _trocar(caminho: String) -> void:
 
 	config.set_value("carro", "escolhido", escolhido)
 	config.save(SALVO)
+
+
+func _otimizar_hb20() -> void:
+	var carro: Node = hb20.get_parent().get_parent()
+	_achar_rodas(hb20)
+	var soltas: Array = rodas.map(func(r: Dictionary) -> Node3D: return r.no)
+	rodas.clear()
+	for lista: String in ["_rodas_dianteiras", "_rodas_giro_manual"]:
+		var nos: Variant = carro.get(lista)
+		if nos is Array:
+			soltas.append_array(nos)
+	Otimizar.juntar(hb20, soltas)
 
 
 # Ajusta tamanho, altura e centro do modelo novo usando o HB20 como medida.
@@ -264,6 +280,17 @@ func _encaixar(modelo: Node3D) -> void:
 	_assentar(molde, modelo)
 	_preparar_rodas(modelo)
 	hb20.get_parent().get_parent().call("registrar_rodas", rodas)
+	var soltas: Array = rodas.map(func(r: Dictionary) -> Node3D: return r.no)
+	# o volante do modelo fica solto para poder girar
+	var pecas: Array[Node3D] = []
+	Volante.achar(modelo, pecas)
+	if not pecas.is_empty():
+		var corpo := hb20.get_parent().get_parent() as Node3D
+		var dados: Dictionary = Volante.capturar(pecas, corpo.global_basis)
+		if not dados.is_empty():
+			corpo.set_meta("volante", dados)
+			soltas.append_array(pecas)
+	Otimizar.juntar(modelo, soltas)
 
 
 # Encosta os pneus do modelo na mesma altura dos pneus do HB20.
