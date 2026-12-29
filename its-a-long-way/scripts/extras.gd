@@ -48,7 +48,6 @@ var _bar: Node3D
 var _bebia: bool = false
 var _copos: Dictionary = {}     # id -> {no, levanta, qual}
 var _brinde: float = 0.0
-var _procura_ms: int = 0
 var _som := AudioStreamPlayer.new()
 
 
@@ -79,10 +78,6 @@ func _process(delta: float) -> void:
 	if rede._carro == null or rede.gerador == null:
 		return
 	_ovos(delta)
-	for id: int in _copos.keys():
-		if not rede.jogadores.has(id):
-			_copos[id].no.queue_free()
-			_copos.erase(id)
 	if not rede.ativo:
 		return
 	_relogio += delta
@@ -114,9 +109,7 @@ func _volante(graus: float) -> void:
 func _enviar_bebida(dirigindo: bool) -> void:
 	# sentado no bar o boneco fica escondido sem estar no carro
 	var sentado: bool = not dirigindo and not rede._jogador.visible
-	# procura o bar no maximo 1 vez por segundo (o mundo e grande)
-	if sentado and not is_instance_valid(_bar) and Time.get_ticks_msec() > _procura_ms:
-		_procura_ms = Time.get_ticks_msec() + 1000
+	if sentado and not is_instance_valid(_bar):
 		for no: Node in get_tree().current_scene.find_children("*", "Node3D", true, false):
 			if no.get_script() == Bar and no.get("_modo") == "balcao":
 				_bar = no
