@@ -39,6 +39,34 @@ static func capturar(nos: Array[Node3D], base: Basis) -> Dictionary:
 				pontos.append(Vector3(v.dot(b.x), v.dot(b.y), v.dot(b.z)))
 	if pontos.size() < 12:
 		return {}
+	# so as laterais do aro servem para medir: cubo e coluna entortavam o eixo
+	var x_min: float = INF
+	var x_max: float = -INF
+	for p: Vector3 in pontos:
+		x_min = minf(x_min, p.x)
+		x_max = maxf(x_max, p.x)
+	var aro: Array[Vector3] = []
+	for p: Vector3 in pontos:
+		if absf(p.x - (x_min + x_max) * 0.5) > (x_max - x_min) * 0.4:
+			aro.append(p)
+	if aro.size() < 12:
+		aro = pontos
+	# Mirage: o aro e uma peca separada ("Part_Circle"); mede o eixo so por ela
+	var circulo: Array[Vector3] = []
+	for no: Node3D in nos:
+		var itens: Array[Node] = no.find_children("*", "MeshInstance3D", true, false)
+		if no is MeshInstance3D:
+			itens.append(no)
+		for item: Node in itens:
+			var peca := item as MeshInstance3D
+			if peca.mesh == null or not String(peca.get_path()).to_lower().contains("part_circle"):
+				continue
+			var faces: PackedVector3Array = peca.mesh.get_faces()
+			for i: int in range(0, faces.size(), maxi(1, faces.size() / 1500)):
+				var v: Vector3 = peca.global_transform * faces[i]
+				circulo.append(Vector3(v.dot(b.x), v.dot(b.y), v.dot(b.z)))
+	if circulo.size() >= 12:
+		aro = circulo
 	# inclinacao da coluna: o angulo em que o volante fica mais "fino"
 	var melhor: float = 0.0
 	var menor: float = INF
@@ -46,11 +74,11 @@ static func capturar(nos: Array[Node3D], base: Basis) -> Dictionary:
 		var t: float = deg_to_rad(float(grau))
 		var soma: float = 0.0
 		var soma2: float = 0.0
-		for p: Vector3 in pontos:
+		for p: Vector3 in aro:
 			var n: float = p.y * sin(t) + p.z * cos(t)
 			soma += n
 			soma2 += n * n
-		var variancia: float = soma2 / pontos.size() - pow(soma / pontos.size(), 2.0)
+		var variancia: float = soma2 / aro.size() - pow(soma / aro.size(), 2.0)
 		if variancia < menor:
 			menor = variancia
 			melhor = t
@@ -70,8 +98,35 @@ static func capturar(nos: Array[Node3D], base: Basis) -> Dictionary:
 		pecas.append({"no": no, "repouso": no.transform,
 			"centro": pai.global_transform.affine_inverse() * centro,
 			"eixo": (pai.global_basis.inverse() * eixo).normalized()})
+	# mede o proprio aro onde ficam as maos (laterais, um pouco acima do meio)
+	var meia: float = (maximo.x - minimo.x) * 0.5
+	var medida: Array[Vector3] = circulo if circulo.size() >= 12 else pontos
+	var raios: Array[float] = []
+	var fundos: Array[float] = []
+	for p: Vector3 in medida:
+		var q := Vector3(p.x, p.y * cos(melhor) - p.z * sin(melhor), p.y * sin(melhor) + p.z * cos(melhor))
+		var dx: float = absf(q.x - m.x)
+		var dy: float = q.y - m.y
+		var r: float = sqrt(dx * dx + dy * dy)
+		if dx > meia * 0.72 and dy > -meia * 0.12 and dy < meia * 0.32 and r > meia * 0.78:
+			raios.append(r)
+			fundos.append(q.z - m.z)
+	var grossura: float = 0.018
+	var meio_aro: float = meia - grossura
+	var fundo: float = 0.0
+	if raios.size() > 8:
+		raios.sort()
+		fundos.sort()
+		var dentro: float = raios[raios.size() / 20]
+		var borda: float = raios[raios.size() * 19 / 20]
+		grossura = clampf((borda - dentro) * 0.5, 0.013, 0.024)
+		meio_aro = borda - grossura
+		fundo = fundos[fundos.size() / 2]
 	var ref := nos[0].get_parent() as Node3D
-	return {"pecas": pecas, "ref": ref,
+	return {
+		"grossura": grossura,
+		"meio_aro": meio_aro,
+		"fundo": fundo,"pecas": pecas, "ref": ref,
 		"centro": ref.global_transform.affine_inverse() * centro,
 		"eixo": (ref.global_basis.inverse() * eixo).normalized(),
 		"raio": (maximo.x - minimo.x) * 0.5}

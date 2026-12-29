@@ -1,191 +1,199 @@
 extends Node3D
-## Bracos e maos com dedos, tirados do manequim UAL1 que ja esta no projeto.
-## Os dedos sao dobrados por codigo e o braco segue o aro (IK de dois ossos).
+## Maos moldadas em volta do aro: os dedos abracam o volante de verdade, na
+## medida (raio e grossura) do volante de cada carro.
+## No espaco de cada mao: X = para fora do volante, Y = ao longo do aro (para
+## o lado do polegar), Z = para o motorista. A origem e o meio do tubo do aro.
 
-const CENA := "res://animacoes/UAL1_Standard.glb"
-const PELE := Color(0.62, 0.40, 0.28)
+const PELE := Color(0.60, 0.39, 0.28)
+const UNHA := Color(0.72, 0.50, 0.44)
 const MANGA := Color(0.12, 0.16, 0.30)
+const LADOS: int = 8
 
-var _modelo: Node3D
-var _esqueleto: Skeleton3D
-var _meio_ombros := Vector3.ZERO   # no espaco do _modelo
-var _para_modelo := Basis.IDENTITY # gira o manequim para olhar para -Z
+var _maos: Array[MeshInstance3D] = []     # esquerda, direita
+var _bracos: Array[MeshInstance3D] = []   # antebraco (pele)
+var _mangas: Array[MeshInstance3D] = []
+var _grossura: float = -1.0
 
 
 func _ready() -> void:
-	var cena := load(CENA) as PackedScene
-	if cena == null:
-		push_warning("Maos: nao consegui carregar " + CENA)
+	for i: int in 2:
+		var mao := MeshInstance3D.new()
+		_preparar(mao)
+		_maos.append(mao)
+		for destino: Array in [[_bracos, PELE, 0.025, 0.034], [_mangas, MANGA, 0.036, 0.047]]:
+			var braco := MeshInstance3D.new()
+			var cone := CylinderMesh.new()
+			cone.top_radius = destino[2]
+			cone.bottom_radius = destino[3]
+			cone.height = 1.0
+			cone.radial_segments = 12
+			cone.rings = 1
+			braco.mesh = cone
+			braco.material_override = _material(destino[1])
+			_preparar(braco)
+			(destino[0] as Array).append(braco)
+
+
+func _preparar(no: MeshInstance3D) -> void:
+	no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(no)
+
+
+func _material(cor: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = cor
+	m.roughness = 0.7
+	return m
+
+
+## olhos: camera olhando para a frente. centro/eixo: meio do aro e eixo do
+## volante (aponta para o motorista). raio: raio ate o MEIO do tubo do aro.
+func segurar(olhos: Transform3D, centro: Vector3, eixo: Vector3, raio: float,
+		giro: float, grossura: float = 0.018) -> void:
+	if _maos.is_empty():
 		return
-	_modelo = cena.instantiate() as Node3D
-	for tocador: Node in _modelo.find_children("*", "AnimationPlayer", true, false):
-		tocador.free()
-	add_child(_modelo)
-	var achados: Array[Node] = _modelo.find_children("*", "Skeleton3D", true, false)
-	if achados.is_empty():
-		return
-	_esqueleto = achados[0] as Skeleton3D
-	for item: Node in _modelo.find_children("*", "MeshInstance3D", true, false):
-		_so_bracos(item as MeshInstance3D)
-	var para_modelo: Transform3D = _modelo.global_transform.affine_inverse() * _esqueleto.global_transform
-	var esq: Vector3 = para_modelo * _ponto("upperarm_l")
-	var dir: Vector3 = para_modelo * _ponto("upperarm_r")
-	_meio_ombros = (esq + dir) * 0.5
-	var lado: Vector3 = (dir - esq).normalized()
-	var frente: Vector3 = Vector3.UP.cross(lado).normalized()
-	_para_modelo = Basis.looking_at(frente, Vector3.UP).inverse()
-	_fechar_dedos("l")
-	_fechar_dedos("r")
-
-
-func _ponto(osso: String) -> Vector3:
-	return _esqueleto.get_bone_global_rest(_esqueleto.find_bone(osso)).origin
-
-
-func _palma(s: String) -> Vector3:
-	var f: Vector3 = _ponto("middle_01_" + s) - _ponto("hand_" + s)
-	var t: Vector3 = _ponto("index_01_" + s) - _ponto("pinky_01_" + s)
-	return (t.cross(f) if s == "r" else f.cross(t)).normalized()
-
-
-## Fica so com os triangulos dos bracos; ombros para cima somem.
-func _so_bracos(peca: MeshInstance3D) -> void:
-	var malha := peca.mesh as ArrayMesh
-	var pele_skin: Skin = peca.skin
-	if malha == null or pele_skin == null:
-		peca.visible = false
-		return
-	var tipo := PackedInt32Array()   # por bind: 0 fora, 1 mao, 2 braco
-	for i: int in range(pele_skin.get_bind_count()):
-		var nome: String = pele_skin.get_bind_name(i)
-		if nome.is_empty():
-			nome = _esqueleto.get_bone_name(pele_skin.get_bind_bone(i))
-		var t: int = 0
-		if nome.begins_with("upperarm") or nome.begins_with("lowerarm"):
-			t = 2
-		for dedo: String in ["hand_", "thumb", "index", "middle", "ring", "pinky"]:
-			if nome.begins_with(dedo):
-				t = 1
-		tipo.append(t)
-	var nova := ArrayMesh.new()
-	var mats: Array[StandardMaterial3D] = []
-	for cor: Color in [PELE, MANGA]:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = cor
-		mat.roughness = 0.75
-		mats.append(mat)
-	for s: int in range(malha.get_surface_count()):
-		var a: Array = malha.surface_get_arrays(s)
-		var vertices: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var ossos: PackedInt32Array = a[Mesh.ARRAY_BONES]
-		var pesos: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
-		var indices: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		var por: int = ossos.size() / vertices.size()
-		var dono := PackedInt32Array()
-		dono.resize(vertices.size())
-		for v: int in range(vertices.size()):
-			var maior: int = v * por
-			for k: int in range(1, por):
-				if pesos[v * por + k] > pesos[maior]:
-					maior = v * por + k
-			dono[v] = tipo[ossos[maior]]
-		var grupos: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
-		for i: int in range(0, indices.size(), 3):
-			var x: int = dono[indices[i]]
-			var y: int = dono[indices[i + 1]]
-			var z: int = dono[indices[i + 2]]
-			if x == 0 or y == 0 or z == 0:
-				continue
-			var g: int = 0 if x == 1 else 1
-			grupos[g].append(indices[i])
-			grupos[g].append(indices[i + 1])
-			grupos[g].append(indices[i + 2])
-		for g: int in range(2):
-			if grupos[g].is_empty():
-				continue
-			a[Mesh.ARRAY_INDEX] = grupos[g]
-			var flags: int = Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if por == 8 else 0
-			nova.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, flags)
-			nova.surface_set_material(nova.get_surface_count() - 1, mats[g])
-	peca.mesh = nova
-	peca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	peca.custom_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
-
-
-func _fechar_dedos(s: String) -> void:
-	var palma: Vector3 = _palma(s)
-	var graus: Dictionary = {"index": [55, 70, 45], "middle": [60, 75, 45],
-		"ring": [62, 75, 45], "pinky": [65, 72, 45], "thumb": [12, 25, 35]}
-	for dedo: String in graus:
-		for k: int in range(3):
-			var osso: int = _esqueleto.find_bone("%s_0%d_%s" % [dedo, k + 1, s])
-			if osso < 0:
-				continue
-			var filhos: PackedInt32Array = _esqueleto.get_bone_children(osso)
-			if filhos.is_empty():
-				continue
-			var rest: Transform3D = _esqueleto.get_bone_global_rest(osso)
-			var direcao: Vector3 = (_esqueleto.get_bone_global_rest(filhos[0]).origin - rest.origin).normalized()
-			var eixo: Vector3 = direcao.cross(palma).normalized()
-			var local: Vector3 = (rest.basis.orthonormalized().inverse() * eixo).normalized()
-			var base: Quaternion = _esqueleto.get_bone_rest(osso).basis.get_rotation_quaternion()
-			_esqueleto.set_bone_pose_rotation(osso, base * Quaternion(local, deg_to_rad(float(graus[dedo][k]))))
-
-
-## olhos: camera olhando para a frente. centro/eixo/raio: o volante no mundo.
-func segurar(olhos: Transform3D, centro: Vector3, eixo: Vector3, raio: float, giro: float) -> void:
-	if _esqueleto == null:
-		return
-	var base: Basis = olhos.basis * _para_modelo
-	var ombros: Vector3 = olhos.origin - olhos.basis.y * 0.23 + olhos.basis.z * 0.06
-	_modelo.global_transform = Transform3D(base, ombros - base * _meio_ombros)
-	var lado: Vector3 = olhos.basis.y.cross(eixo).normalized()
+	if absf(grossura - _grossura) > 0.001:
+		_grossura = grossura
+		_maos[0].mesh = _modelar(grossura, true)
+		_maos[1].mesh = _modelar(grossura, false)
+	var lado: Vector3 = olhos.basis.y.cross(eixo).normalized()   # direita do motorista
 	var cima: Vector3 = eixo.cross(lado).normalized()
-	var limite: float = clampf(giro, -1.2, 1.2)
-	for s: String in ["l", "r"]:
-		var sinal: float = -1.0 if s == "l" else 1.0
-		# posicao "10 para as 2"
-		var a: float = (PI - 0.2 if s == "l" else 0.2) + limite
+	var limite: float = clampf(giro * 0.3, -0.4, 0.4)   # acompanham um pouco, sem cruzar
+	for i: int in 2:
+		var sinal: float = -1.0 if i == 0 else 1.0
+		# 9h15 / 2h45: um pouco acima do meio do volante
+		var a: float = (PI - 0.12 if i == 0 else 0.12) + limite
 		var fora: Vector3 = lado * cos(a) + cima * sin(a)
-		var tangente: Vector3 = (-lado * sin(a) + cima * cos(a)) * sinal
-		var pulso: Vector3 = centro + fora * (raio + 0.025) + eixo * 0.07 - tangente * 0.015
-		var dedos: Vector3 = (-eixo - fora * 0.25).normalized()
-		var cotovelo: Vector3 = olhos.origin + olhos.basis.x * 0.42 * sinal - olhos.basis.y * 0.7
-		_braco(s, pulso, cotovelo, dedos, tangente)
+		var polegar: Vector3 = (-lado * sin(a) + cima * cos(a)) * sinal
+		var base := Basis(fora, polegar, eixo)
+		# a mao esquerda e a direita sao espelho: (fora, polegar, eixo) troca o
+		# sentido sozinho, por isso cada lado tem a sua malha
+		var origem: Vector3 = centro + fora * raio
+		_maos[i].global_transform = Transform3D(base, origem)
+		var pulso: Vector3 = origem + base * _pulso(grossura)
+		var cotovelo: Vector3 = olhos.origin + olhos.basis.x * 0.34 * sinal \
+			- olhos.basis.y * 0.62 - olhos.basis.z * 0.10
+		var meio: Vector3 = cotovelo.lerp(pulso, 0.55)
+		_esticar(_bracos[i], meio, pulso)
+		_esticar(_mangas[i], cotovelo, meio.lerp(pulso, 0.12))
 
 
-func _braco(s: String, pulso: Vector3, dica: Vector3, dedos: Vector3, polegar: Vector3) -> void:
-	var inv: Transform3D = _esqueleto.global_transform.affine_inverse()
-	var i_cima: int = _esqueleto.find_bone("upperarm_" + s)
-	var i_baixo: int = _esqueleto.find_bone("lowerarm_" + s)
-	var i_mao: int = _esqueleto.find_bone("hand_" + s)
-	var r_cima: Transform3D = _esqueleto.get_bone_global_rest(i_cima)
-	var r_baixo: Transform3D = _esqueleto.get_bone_global_rest(i_baixo)
-	var r_mao: Transform3D = _esqueleto.get_bone_global_rest(i_mao)
-	var ombro: Vector3 = _esqueleto.get_bone_global_pose(i_cima).origin
-	var a: float = r_cima.origin.distance_to(r_baixo.origin)
-	var b: float = r_baixo.origin.distance_to(r_mao.origin)
-	var alvo: Vector3 = inv * pulso
-	var ate: Vector3 = alvo - ombro
-	var d: float = clampf(ate.length(), absf(a - b) + 0.001, a + b - 0.001)
-	var reta: Vector3 = ate.normalized()
-	var dobra: Vector3 = inv * dica - ombro
-	dobra = (dobra - reta * dobra.dot(reta)).normalized()
-	var x: float = (a * a - b * b + d * d) / (2.0 * d)
-	var cotovelo: Vector3 = ombro + reta * x + dobra * sqrt(maxf(a * a - x * x, 0.0))
-	var q1 := Quaternion((r_baixo.origin - r_cima.origin).normalized(), (cotovelo - ombro).normalized())
-	_esqueleto.set_bone_global_pose(i_cima, Transform3D(Basis(q1) * r_cima.basis, ombro))
-	var q2 := Quaternion((r_mao.origin - r_baixo.origin).normalized(), (alvo - cotovelo).normalized())
-	_esqueleto.set_bone_global_pose(i_baixo, Transform3D(Basis(q2) * r_baixo.basis, cotovelo))
-	# orienta a mao: dedos para frente, polegar acompanhando o aro
-	var f0: Vector3 = _ponto("middle_01_" + s) - r_mao.origin
-	var t0: Vector3 = _ponto("index_01_" + s) - _ponto("pinky_01_" + s)
-	var antes: Basis = _quadro(f0, t0)
-	var depois: Basis = _quadro(inv.basis * dedos, inv.basis * polegar)
-	_esqueleto.set_bone_global_pose(i_mao, Transform3D(depois * antes.transposed() * r_mao.basis, alvo))
+func _esticar(no: MeshInstance3D, de: Vector3, ate: Vector3) -> void:
+	var eixo: Vector3 = ate - de
+	var comprimento: float = maxf(eixo.length(), 0.01)
+	var gira := Quaternion(Vector3.UP, eixo / comprimento)
+	no.global_transform = Transform3D(
+		Basis(gira) * Basis.from_scale(Vector3(1.0, comprimento, 1.0)), (de + ate) * 0.5)
 
 
-func _quadro(f: Vector3, t: Vector3) -> Basis:
-	var x: Vector3 = f.normalized()
-	var y: Vector3 = (t - x * t.dot(x)).normalized()
-	return Basis(x, y, x.cross(y))
+func _pulso(g: float) -> Vector3:
+	return Vector3(g + 0.030, -0.052, g + 0.050)
+
+
+## Ponto em volta do tubo: 90 graus = lado do motorista, 0 = lado de fora.
+func _volta(graus: float, distancia: float, y: float) -> Vector3:
+	var a: float = deg_to_rad(graus)
+	return Vector3(cos(a) * distancia, y, sin(a) * distancia)
+
+
+func _modelar(g: float, esquerda: bool) -> ArrayMesh:
+	var pele := SurfaceTool.new()
+	pele.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var unhas := SurfaceTool.new()
+	unhas.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# Quatro dedos: saem do no (lado de fora), passam pela frente e fecham por dentro.
+	# [altura no aro, raio do dedo, angulo final]
+	var dedos: Array = [[0.028, 0.0100, -175.0], [0.008, 0.0105, -190.0],
+		[-0.012, 0.0100, -180.0], [-0.030, 0.0088, -160.0]]
+	var nos: Array[Vector3] = []
+	for d: Array in dedos:
+		var y: float = d[0]
+		var r: float = d[1]
+		var dist: float = g + r * 0.85
+		var pontos: Array[Vector3] = []
+		var raios: Array[float] = []
+		for k: int in 13:
+			var t: float = k / 12.0
+			var graus: float = lerpf(35.0, float(d[2]), t)
+			# leve inchaco nas juntas
+			var junta: float = 1.0 + 0.10 * maxf(0.0, 1.0 - absf(t - 0.38) * 8.0) \
+				+ 0.07 * maxf(0.0, 1.0 - absf(t - 0.70) * 8.0)
+			pontos.append(_volta(graus, dist, y * lerpf(1.0, 0.94, t)))
+			raios.append(r * lerpf(1.08, 0.80, t) * junta)
+		_tubo(pele, pontos, raios)
+		nos.append(pontos[0])
+
+	# Palma: do pulso ate os nos dos dedos (achatada, larga nos dedos).
+	var pulso: Vector3 = _pulso(g)
+	var junto: Vector3 = _volta(48.0, g + 0.012, -0.002)
+	var meio: Vector3 = pulso.lerp(junto, 0.5) + Vector3(0.008, 0.0, 0.006)
+	_tubo(pele, [pulso, meio, junto] as Array[Vector3], [0.026, 0.027, 0.020] as Array[float])
+	for i: int in 4:
+		var de: Vector3 = pulso + Vector3(0.0, 0.012 - 0.008 * i, 0.0)
+		var ate: Vector3 = nos[i]
+		var curva: Vector3 = de.lerp(ate, 0.55) + Vector3(0.006, 0.0, 0.005)
+		_tubo(pele, [de, curva, ate] as Array[Vector3], [0.017, 0.0145, 0.0115] as Array[float])
+
+	# Polegar: apoiado na face do aro, subindo e abracando por dentro.
+	var p: Array[Vector3] = [
+		pulso + Vector3(-0.006, 0.020, -0.006),
+		_volta(92.0, g + 0.015, -0.002),
+		_volta(118.0, g + 0.011, 0.026),
+		_volta(152.0, g + 0.008, 0.044),
+		_volta(178.0, g + 0.007, 0.054),
+	]
+	_tubo(pele, p, [0.018, 0.0155, 0.0128, 0.0110, 0.0088] as Array[float])
+	var fora: Vector3 = Vector3(p[4].x, 0.0, p[4].z).normalized()
+	_tubo(unhas, [p[3].lerp(p[4], 0.35) + fora * 0.0062, p[4] + fora * 0.0045] as Array[Vector3],
+		[0.0062, 0.0050] as Array[float])
+
+	var malha: ArrayMesh = pele.commit()
+	malha = unhas.commit(malha)
+	malha.surface_set_material(0, _material(PELE))
+	malha.surface_set_material(1, _material(UNHA))
+	# Na mao esquerda o eixo X do no aponta ao contrario; o conjunto (fora,
+	# polegar, motorista) e espelhado, entao o culling tem de ser invertido.
+	if esquerda:
+		for s: int in 2:
+			(malha.surface_get_material(s) as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	return malha
+
+
+## Tubo liso que passa pelos pontos, com pontas arredondadas.
+func _tubo(st: SurfaceTool, pontos: Array[Vector3], raios: Array[float]) -> void:
+	var p: Array[Vector3] = []
+	var r: Array[float] = []
+	var n: int = pontos.size()
+	var d0: Vector3 = (pontos[1] - pontos[0]).normalized()
+	var d1: Vector3 = (pontos[n - 1] - pontos[n - 2]).normalized()
+	for k: Array in [[1.0, 0.05], [0.8, 0.6], [0.45, 0.9]]:   # calota do inicio
+		p.append(pontos[0] - d0 * raios[0] * float(k[0]))
+		r.append(raios[0] * float(k[1]))
+	p.append_array(pontos)
+	r.append_array(raios)
+	for k: Array in [[0.45, 0.9], [0.8, 0.6], [1.0, 0.05]]:
+		p.append(pontos[n - 1] + d1 * raios[n - 1] * float(k[0]))
+		r.append(raios[n - 1] * float(k[1]))
+
+	var aneis: Array = []
+	var u := Vector3.ZERO
+	for i: int in p.size():
+		var direcao: Vector3 = (p[mini(i + 1, p.size() - 1)] - p[maxi(i - 1, 0)]).normalized()
+		if i == 0:
+			u = direcao.cross(Vector3.UP if absf(direcao.y) < 0.9 else Vector3.RIGHT).normalized()
+		else:
+			u = (u - direcao * u.dot(direcao)).normalized()
+		var v: Vector3 = direcao.cross(u)
+		var anel: Array = []
+		for j: int in LADOS:
+			var a: float = TAU * j / LADOS
+			var normal: Vector3 = u * cos(a) + v * sin(a)
+			anel.append([p[i] + normal * r[i], normal])
+		aneis.append(anel)
+	for i: int in aneis.size() - 1:
+		for j: int in LADOS:
+			var k: int = (j + 1) % LADOS
+			for q: Array in [aneis[i][j], aneis[i + 1][j], aneis[i][k], aneis[i][k], aneis[i + 1][j], aneis[i + 1][k]]:
+				st.set_normal(q[1])
+				st.add_vertex(q[0])

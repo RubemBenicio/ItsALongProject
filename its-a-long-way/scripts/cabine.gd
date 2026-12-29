@@ -126,12 +126,18 @@ func _process(delta: float) -> void:
 	var centro: Vector3
 	var eixo: Vector3
 	var raio: float = RAIO_VOLANTE
+	var grossura: float = 0.018
+	var aro_meio: float = RAIO_VOLANTE - grossura
+	var aro_fundo: float = 0.0
 	if not proprio.is_empty():
 		# a camera senta atras do volante do proprio modelo
 		var ref: Node3D = proprio.ref
 		centro = ref.global_transform * (proprio.centro as Vector3)
 		eixo = (ref.global_basis * (proprio.eixo as Vector3)).normalized()
 		raio = float(proprio.raio)
+		grossura = float(proprio.grossura)
+		aro_meio = float(proprio.meio_aro)
+		aro_fundo = float(proprio.fundo)
 		olhos = centro - frente * 0.46 + base.y * 0.26 \
 			+ base.y * float(ajuste.v_altura) + frente * float(ajuste.v_frente) \
 			- direita * float(ajuste.v_lado)
@@ -158,8 +164,11 @@ func _process(delta: float) -> void:
 		var b_final: Basis = alvo * origem.transposed() * Basis.from_scale(Vector3.ONE * escala)
 		_emprestado.global_transform = Transform3D(b_final, centro - b_final * (_dados_emprestado.meio as Vector3))
 		Volante.girar(_dados_emprestado, _giro)
+		grossura = float(_dados_emprestado.grossura) * escala
+		aro_meio = float(_dados_emprestado.meio_aro) * escala
+		aro_fundo = float(_dados_emprestado.fundo) * escala
 	if _maos != null:
-		_maos.segurar(Transform3D(olhando, olhos), centro, eixo, raio, _giro)
+		_maos.segurar(Transform3D(olhando, olhos), centro + eixo * aro_fundo, eixo, aro_meio, _giro, grossura)
 	var v: float = float(carro.get("_velocidade_atual"))
 	_mostrador.text = "%d km/h" % roundi(absf(v) * 3.6)
 	var lado_v: Vector3 = base.y.cross(eixo).normalized()
