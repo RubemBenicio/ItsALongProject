@@ -10,24 +10,35 @@ extends CharacterBody3D
 ##   DISTANCIA_ENTRAR_CARRO, chamando entrar_no_carro(jogador).
 
 const VELOCIDADE_MOVIMENTO: float = 5.0
+const VELOCIDADE_CORRIDA: float = 8.0
 const VELOCIDADE_PULO: float = 4.5
 const VELOCIDADE_SUAVIZACAO: float = 15.0
+const VELOCIDADE_GIRO_VISUAL: float = 12.0
 const SENSIBILIDADE_MOUSE: float = 0.002
 const LIMITE_PITCH_GRAUS: float = 80.0
 const DISTANCIA_ENTRAR_CARRO: float = 3.5
+const TEMPO_TRANSICAO_ANIMACAO: float = 0.2
+const ANIM_IDLE: StringName = &"Idle"
+const ANIM_ANDAR: StringName = &"Walk"
+const ANIM_CORRER: StringName = &"Jog_Fwd"
+const ANIM_PULAR: StringName = &"Jump"
 const TECLAS_MOVIMENTO: Dictionary = {
 	"mover_frente": KEY_W,
 	"mover_tras": KEY_S,
 	"mover_esquerda": KEY_A,
 	"mover_direita": KEY_D,
+	"correr": KEY_SHIFT,
 }
 
 var _alvo_yaw: float = 0.0
 var _alvo_pitch: float = 0.0
 var _pitch_min: float = -deg_to_rad(LIMITE_PITCH_GRAUS)
 var _pitch_max: float = deg_to_rad(LIMITE_PITCH_GRAUS)
+var _anim_atual: StringName = &""
 
 @onready var _spring_arm: SpringArm3D = $SpringArm3D
+@onready var _corpo: Node3D = get_node_or_null("CorpoHumano") as Node3D
+@onready var _animacao: AnimationPlayer = get_node_or_null("CorpoHumano/AnimationPlayer") as AnimationPlayer
 
 
 func _ready() -> void:
@@ -39,7 +50,27 @@ func _ready() -> void:
 		camera.current = true
 	_alvo_yaw = rotation.y
 	_alvo_pitch = _spring_arm.rotation.x
+	_configurar_animacoes()
+	_tocar_animacao(ANIM_IDLE)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _configurar_animacoes() -> void:
+	if _animacao == null:
+		return
+	for nome: StringName in [ANIM_IDLE, ANIM_ANDAR, ANIM_CORRER]:
+		if _animacao.has_animation(nome):
+			_animacao.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
+	if _animacao.has_animation(ANIM_PULAR):
+		_animacao.get_animation(ANIM_PULAR).loop_mode = Animation.LOOP_NONE
+
+
+func _tocar_animacao(nome: StringName) -> void:
+	if _animacao == null or _anim_atual == nome or not _animacao.has_animation(nome):
+		return
+	var tempo_transicao: float = TEMPO_TRANSICAO_ANIMACAO if _anim_atual != &"" else 0.0
+	_anim_atual = nome
+	_animacao.play(nome, tempo_transicao)
 
 
 func _registrar_acoes_movimento() -> void:
@@ -87,7 +118,8 @@ func _physics_process(delta: float) -> void:
 		velocity += get_gravity() * delta
 
 	# Pulo.
-	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
+	var pulou: bool = Input.is_action_just_pressed("ui_accept") and is_on_floor()
+	if pulou:
 		velocity.y = VELOCIDADE_PULO
 
 	# Rotacao suave: yaw no corpo (arrasta a camera junto) e pitch no SpringArm3D.
@@ -100,15 +132,45 @@ func _physics_process(delta: float) -> void:
 	var direcao: Vector3 = base_camera * Vector3(entrada.x, 0.0, entrada.y)
 	direcao.y = 0.0
 	direcao = direcao.normalized()
+	var correndo: bool = Input.is_action_pressed("correr")
+	var velocidade_atual: float = VELOCIDADE_CORRIDA if correndo else VELOCIDADE_MOVIMENTO
 
 	if direcao != Vector3.ZERO:
-		velocity.x = direcao.x * VELOCIDADE_MOVIMENTO
-		velocity.z = direcao.z * VELOCIDADE_MOVIMENTO
+		velocity.x = direcao.x * velocidade_atual
+		velocity.z = direcao.z * velocidade_atual
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, VELOCIDADE_MOVIMENTO)
 		velocity.z = move_toward(velocity.z, 0.0, VELOCIDADE_MOVIMENTO)
 
+	_atualizar_orientacao_visual(direcao, delta)
+	_atualizar_animacao(direcao, correndo, pulou or not is_on_floor())
 	move_and_slide()
+
+
+## Mantem o visual do corpo virado para a direcao do movimento. O GLB olha
+## para +Z e ja esta girado em 180 graus no CorpoHumano (para -Z, frente do
+## jogador); aqui so ajustamos o yaw local para compensar o yaw da camera.
+func _atualizar_orientacao_visual(direcao: Vector3, delta: float) -> void:
+	if _corpo == null or direcao == Vector3.ZERO:
+		return
+	var yaw_global_alvo: float = atan2(direcao.x, direcao.z)
+	var yaw_local_alvo: float = wrapf(yaw_global_alvo - global_rotation.y, -PI, PI)
+	_corpo.rotation.y = lerp_angle(
+		_corpo.rotation.y,
+		yaw_local_alvo,
+		clampf(VELOCIDADE_GIRO_VISUAL * delta, 0.0, 1.0)
+	)
+
+
+func _atualizar_animacao(direcao: Vector3, correndo: bool, no_ar: bool) -> void:
+	if no_ar:
+		_tocar_animacao(ANIM_PULAR)
+	elif direcao == Vector3.ZERO:
+		_tocar_animacao(ANIM_IDLE)
+	elif correndo:
+		_tocar_animacao(ANIM_CORRER)
+	else:
+		_tocar_animacao(ANIM_ANDAR)
 
 
 ## Procura o carro do grupo "carro" mais proximo dentro do raio e chama

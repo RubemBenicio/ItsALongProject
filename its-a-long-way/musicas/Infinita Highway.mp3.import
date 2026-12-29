@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://da76de8vumj2k"
+path="res://.godot/imported/Infinita Highway.mp3-c0a61604c94cbf2e4dc8542d9404044b.mp3str"
+
+[deps]
+
+source_file="res://musicas/Infinita Highway.mp3"
+dest_files=["res://.godot/imported/Infinita Highway.mp3-c0a61604c94cbf2e4dc8542d9404044b.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -4,47 +4,22 @@
 [ext_resource type="PackedScene" uid="uid://uifybehir5yq" path="res://cenas/hyundai_hb20.glb" id="2_hb20"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_colisao"]
-size = Vector3(2.2, 1.5, 4.4)
+size = Vector3(1.891, 1.613, 4.0)
 
-<<<<<<< HEAD
 [sub_resource type="BoxShape3D" id="BoxShape3D_deteccao"]
-size = Vector3(4.5, 2.5, 7)
+size = Vector3(4.0, 2.5, 6.4)
 
 [node name="Carro" type="CharacterBody3D" groups=["carro"]]
-=======
-[sub_resource type="StandardMaterial3D" id="Material_chassi"]
-albedo_color = Color(0.85, 0.15, 0.15, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_chassi"]
-size = Vector3(2, 0.6, 4)
-
-[sub_resource type="StandardMaterial3D" id="Material_cabine"]
-albedo_color = Color(0.6, 0.85, 0.95, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_cabine"]
-size = Vector3(1.6, 0.55, 1.7)
-
-[sub_resource type="StandardMaterial3D" id="Material_rodas"]
-albedo_color = Color(0.08, 0.08, 0.08, 1)
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_rodas"]
-top_radius = 0.45
-bottom_radius = 0.45
-height = 0.3
-radial_segments = 16
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_deteccao"]
-size = Vector3(4.5, 2.5, 7)
-
-[node name="Carro" type="CharacterBody3D" unique_id=969074829 groups=["carro"]]
->>>>>>> 0cb467819f4d2468bf32ab6dcf06e9082dd0fb53
 script = ExtResource("1_carro")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8065, 0)
 shape = SubResource("BoxShape3D_colisao")
 
-[node name="ModeloHB20" parent="." instance=ExtResource("2_hb20")]
+[node name="VisualCarro" type="Node3D" parent="."]
+transform = Transform3D(1.0161837, 0, 0, 0, 1.0161837, 0, 0, 0, 1.0161837, 0.0693444, 0.1845471, 1.067314)
+
+[node name="ModeloHB20" parent="VisualCarro" instance=ExtResource("2_hb20")]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="."]
