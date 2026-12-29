@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 			+ base.y * float(ajuste.v_altura) + frente * float(ajuste.v_frente) \
 			- direita * float(ajuste.v_lado)
 	else:
-		olhos = carro.global_position + base.y * float(ajuste.altura) + frente * float(ajuste.frente) \
+		olhos = carro.global_position + base.y * float(ajuste.altura) * _fator_altura(carro) + frente * float(ajuste.frente) \
 			- direita * float(ajuste.lado)
 		centro = olhos + frente * 0.48 - base.y * 0.28
 		eixo = (-frente + base.y * 0.38).normalized()
@@ -267,3 +267,17 @@ func _criar_volante() -> void:
 	var cima: Vector3 = (Vector3.UP - n * Vector3.UP.dot(n)).normalized()
 	_dados_emprestado.quadro = Basis(cima.cross(n), cima, n)
 	_dados_emprestado.meio = _dados_emprestado.centro
+
+
+## Carro baixo (como o R34) pede o banco mais baixo, senao a camera fica no teto.
+func _fator_altura(carro: Node3D) -> float:
+	var seletor: Node = get_parent().get_node_or_null("carros")
+	if seletor == null or not is_instance_valid(seletor.get("atual")):
+		return 1.0
+	var modelo := seletor.get("atual") as Node3D
+	if not modelo.has_meta("fator_altura"):
+		var caixa: AABB = seletor.call("_caixa", modelo, modelo.global_transform)
+		var teto: float = caixa.end.y - carro.global_position.y
+		# 1,61 m = altura do HB20, para quem o banco foi ajustado
+		modelo.set_meta("fator_altura", clampf(teto / 1.61 + 0.04, 0.65, 1.0))
+	return float(modelo.get_meta("fator_altura"))
