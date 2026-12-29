@@ -280,6 +280,12 @@ func _process(delta: float) -> void:
 	if _acumulador < INTERVALO_ATUALIZACAO:
 		return
 	_acumulador = 0.0
+	# O mapa grande (9 chunks a frente) e so da capa. Vale para qualquer forma
+	# de entrar no jogo: Jogar, Novo jogo, Carregar ou Multiplayer.
+	if chunks_frente > 4:
+		var menu: Node = get_parent().get_node_or_null("Menu")
+		if menu != null and str(menu.get("_estado")) == "jogo":
+			chunks_frente = 4
 	_atualizar_chunks()
 
 
@@ -899,6 +905,32 @@ func _criar_posto_combustivel(chunk: Node3D, z_centro: float) -> void:
 			Vector3(0.06, 1.6, 3.0),
 			alcance, false
 		)
+	_agrupar_posto(posto)
+
+
+## O Compatibility desenha cada MeshInstance3D separado. Junta as caixas do
+## posto que tem o mesmo material em um MultiMesh. As pecas emissivas ficam
+## soltas, porque o placas.gd procura por elas.
+func _agrupar_posto(posto: Node3D) -> void:
+	var grupos: Dictionary = {}
+	for no: Node in posto.find_children("*", "MeshInstance3D", true, false):
+		var peca := no as MeshInstance3D
+		var material := peca.material_override as StandardMaterial3D
+		if peca.mesh != _mesh_caixa or material == null or material.emission_enabled:
+			continue
+		var xform: Transform3D = peca.transform
+		var pai := peca.get_parent() as Node3D
+		while pai != posto:
+			xform = pai.transform * xform
+			pai = pai.get_parent() as Node3D
+		var chave: Array = [material, peca.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF]
+		if not grupos.has(chave):
+			var vazio: Array[Transform3D] = []
+			grupos[chave] = vazio
+		grupos[chave].append(xform)
+		peca.free()
+	for chave: Array in grupos:
+		_criar_multimesh(posto, "PostoMM", _mesh_caixa, chave[0], grupos[chave], Vector3.ZERO, VISIBILIDADE_OBJETO_PERTO, [], chave[1])
 
 
 ## Dados de um acesso em coordenadas locais do posto: origem na borda da

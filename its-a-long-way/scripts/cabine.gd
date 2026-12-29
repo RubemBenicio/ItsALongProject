@@ -88,7 +88,8 @@ func _mover_banco(chave: String, passo: float) -> void:
 
 func _desligar() -> void:
 	_ativa = false
-	if is_instance_valid(_anterior):
+	# Se outra camera ja assumiu (saiu do carro com E), nao devolve a do carro.
+	if _camera.current and is_instance_valid(_anterior):
 		_anterior.make_current()
 
 

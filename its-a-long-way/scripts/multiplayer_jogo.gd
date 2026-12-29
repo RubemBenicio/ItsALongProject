@@ -6,7 +6,7 @@ const Missoes = preload("res://scripts/missoes_dupla.gd")
 const Saves = preload("res://scripts/saves.gd")
 
 const PORTA: int = 24565
-const VERSAO: int = 2
+const VERSAO: int = 3
 const Personagens = preload("res://scripts/personagens.gd")
 const MAXIMO: int = 4
 const ARQUIVO: String = "user://multiplayer.cfg"
@@ -560,3 +560,41 @@ func _process(delta: float) -> void:
 		var nome: Label3D = a.nome
 		nome.global_position = foco + Vector3.UP * 3.3
 		nome.text = "%s  %d m" % [jogadores[id].nome, roundi(foco.distance_to(eu.global_position))]
+
+
+# ---------------- Frases rapidas (F1 a F4) ----------------
+
+const FRASES: Array[String] = ["Bibi! Bora!", "Espera eu!", "Vamos parar no posto?", "Kkkkk, boa!"]
+var _fala: Label
+
+
+func _unhandled_key_input(evento: InputEvent) -> void:
+	if not ativo or not evento.pressed or evento.echo:
+		return
+	var n: int = evento.keycode - KEY_F1
+	if n >= 0 and n < FRASES.size():
+		_frase.rpc(n)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _frase(n: int) -> void:
+	if n < 0 or n >= FRASES.size():
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	if id == 0:
+		id = multiplayer.get_unique_id()
+	var nome: String = str(jogadores.get(id, {}).get("nome", "Jogador"))
+	if _fala == null:
+		var camada := CanvasLayer.new()
+		add_child(camada)
+		_fala = Label.new()
+		_fala.add_theme_font_size_override("font_size", 24)
+		_fala.add_theme_constant_override("outline_size", 8)
+		_fala.add_theme_color_override("font_outline_color", Color.BLACK)
+		camada.add_child(_fala)
+		_fala.position = Vector2(32.0, 200.0)
+	var texto: String = "%s: %s" % [nome, FRASES[n]]
+	_fala.text = texto
+	await get_tree().create_timer(4.0).timeout
+	if _fala.text == texto:
+		_fala.text = ""

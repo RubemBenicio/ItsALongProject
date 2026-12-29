@@ -104,7 +104,7 @@ func _nome_de_roda(nome: String) -> bool:
 	for fora in ["steer", "volante", "caliper", "brake", "arch", "well", "spare", "estepe"]:
 		if fora in n:
 			return false
-	for dentro in ["wheel", "whell", "roda", "tire", "tyre", "pneu"]:
+	for dentro in ["wheel", "whell", "weals", "roda", "tire", "tyre", "pneu"]:
 		if dentro in n:
 			return true
 	return n.begins_with("rim")

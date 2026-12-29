@@ -53,6 +53,9 @@ func _ready() -> void:
 	oficina = Oficina.new()
 	oficina.viagem = self
 	add_child(oficina)
+	var radar: Node = preload("res://scripts/radar.gd").new()
+	radar.viagem = self
+	add_child(radar)
 
 
 ## Chamado pelo menu antes da capa. Nao move nada: a capa fica sempre no posto.
