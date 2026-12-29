@@ -15,6 +15,8 @@
 [ext_resource type="Script" uid="uid://bebamn6joivc5" path="res://scripts/cabine.gd" id="13_8iuxu"]
 [ext_resource type="Script" uid="uid://co8xym1ad3lqa" path="res://scripts/desempenho.gd" id="14_843sb"]
 
+[ext_resource type="Script" path="res://scripts/npcs.gd" id="15_npcs"]
+
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 sky_top_color = Color(0.18, 0.45, 0.86, 1)
 sky_horizon_color = Color(0.68, 0.84, 0.96, 1)
@@ -91,6 +93,9 @@ script = ExtResource("12_puycu")
 
 [node name="Cabine" type="Node" parent="." unique_id=651108780]
 script = ExtResource("13_8iuxu")
+
+[node name="NPCs" type="Node" parent="."]
+script = ExtResource("15_npcs")
 
 [node name="Desempenho" type="Node" parent="." unique_id=1427035370]
 script = ExtResource("14_843sb")
