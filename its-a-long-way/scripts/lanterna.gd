@@ -37,6 +37,11 @@ func _ready() -> void:
 			total = caixa if pecas.is_empty() else total.merge(caixa)
 			pecas.append([peca, s, material, caixa])
 
+	# Se o modelo ja tem a lente separada (HB20), usa so ela.
+	var tem_lente: bool = false
+	for item: Array in pecas:
+		if (item[2] as BaseMaterial3D).resource_name.to_lower().contains("vidros_vermelhos"):
+			tem_lente = true
 	for item: Array in pecas:
 		var nome: String = (item[2] as BaseMaterial3D).resource_name
 		var caixa: AABB = item[3]
@@ -46,7 +51,9 @@ func _ready() -> void:
 		if atras:
 			print("Traseira: ", nome, " | centro ", centro, " | tamanho ", caixa.size)
 		var escolhida: bool
-		if not MATERIAIS_DA_LANTERNA.is_empty():
+		if tem_lente:
+			escolhida = atras and nome.to_lower().contains("vidros_vermelhos")
+		elif not MATERIAIS_DA_LANTERNA.is_empty():
 			escolhida = atras and nome in MATERIAIS_DA_LANTERNA
 		else:
 			# Altura de lanterna, e nos dois cantos (ou em um deles).

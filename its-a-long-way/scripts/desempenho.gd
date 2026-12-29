@@ -3,7 +3,7 @@ extends Node
 ## pausa, ou tecla O. Uso: no mundo.tscn, crie um no filho da raiz, tipo Node,
 ## chamado Desempenho, deixe-o por ULTIMO e anexe este script.
 
-const ARQUIVO: String = "user://graficos_v2.cfg"
+const ARQUIVO: String = "user://graficos_v3.cfg"
 const VEGETACAO_MIUDA: Array[String] = ["capim", "grama", "flor", "arbusto"]
 # [fps, resolucao 3D, sombra (m), alcance, vegetacao miuda,
 #  arvores 3D, chuva/neve, relevo do chao]
@@ -34,8 +34,7 @@ var _luzes: Array[Node] = []  # guardadas para nao varrer o mapa todo segundo
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_valores = PERFIS["Frio"].duplicate()
-	_valores[0] = 60  # o jogo abre em 60 FPS; da para mudar em Graficos
+	_valores = PERFIS["Equilibrado"].duplicate()  # 30 FPS: esquenta bem menos
 	var dados := ConfigFile.new()
 	if dados.load(ARQUIVO) == OK:
 		var salvos: Array = dados.get_value("graficos", "valores", [])
