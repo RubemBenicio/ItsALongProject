@@ -19,6 +19,9 @@ var lista: VBoxContainer
 var mouse_antes := Input.MOUSE_MODE_VISIBLE
 var animadores: Array[AnimationPlayer] = []
 var rodas: Array[Dictionary] = []
+var _guardados: Dictionary = {}  # caminho -> carro ja preparado (nao carrega de novo)
+var _carregando := ""            # caminho sendo carregado em segundo plano
+var _aviso: Label
 
 
 func _ready() -> void:
@@ -142,6 +145,8 @@ func _criar_tela() -> void:
 	var titulo := Label.new()
 	titulo.text = "ESCOLHA O CARRO"
 	coluna.add_child(titulo)
+	_aviso = Label.new()
+	coluna.add_child(_aviso)
 
 	var rolagem := ScrollContainer.new()
 	rolagem.custom_minimum_size = Vector2(320, 300)
@@ -201,41 +206,88 @@ func _procurar(pasta: String) -> Array[String]:
 
 # ---------- troca ----------
 
+# O modelo e carregado em segundo plano, sem congelar o jogo.
 func _trocar(caminho: String) -> void:
-	var novo: Node3D = null
-	if caminho != "" and ResourceLoader.exists(caminho):
-		var recurso := load(caminho)
-		if recurso is PackedScene:
-			var cena: Node = recurso.instantiate()
-			if cena is Node3D:
-				novo = cena
-			else:
-				cena.free()
-		elif recurso is Mesh:
-			novo = MeshInstance3D.new()
-			novo.mesh = recurso
+	_carregando = ""
+	if caminho != "" and not ResourceLoader.exists(caminho):
+		caminho = ""
+	if caminho == "" or _guardados.has(caminho):
+		_mostrar(caminho, null)
+		return
+	if ResourceLoader.load_threaded_request(caminho) != OK:
+		_mostrar("", null)
+		return
+	_carregando = caminho
+	if _aviso != null:
+		_aviso.text = "Carregando..."
 
+
+func _process(_delta: float) -> void:
+	if _carregando == "":
+		return
+	var andamento: Array = []
+	var estado := ResourceLoader.load_threaded_get_status(_carregando, andamento)
+	if estado == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		_aviso.text = "Carregando... %d%%" % int(float(andamento[0]) * 100.0)
+		return
+	var caminho := _carregando
+	_carregando = ""
+	_aviso.text = ""
+	if estado != ResourceLoader.THREAD_LOAD_LOADED:
+		_aviso.text = "Nao consegui carregar esse carro."
+		return
+	var recurso := ResourceLoader.load_threaded_get(caminho)
+	var novo: Node3D = null
+	if recurso is PackedScene:
+		var cena: Node = recurso.instantiate()
+		if cena is Node3D:
+			novo = cena
+		else:
+			cena.free()
+	elif recurso is Mesh:
+		novo = MeshInstance3D.new()
+		novo.mesh = recurso
+	_mostrar(caminho if novo != null else "", novo)
+
+
+# Guarda o carro atual (sem apagar) e poe o escolhido no lugar.
+func _mostrar(caminho: String, novo: Node3D) -> void:
+	var visual: Node = hb20.get_parent()
+	var corpo: Node = visual.get_parent()
 	if atual != null:
-		atual.queue_free()
+		visual.remove_child(atual)
 		atual = null
 	animadores.clear()
-	rodas.clear()
-
-	var corpo: Node = hb20.get_parent().get_parent()
+	rodas = []
 	if corpo.has_meta("volante"):
 		corpo.remove_meta("volante")
+	if _aviso != null:
+		_aviso.text = ""
 
-	if novo == null:
-		escolhido = ""
+	escolhido = caminho
+	if caminho == "":
 		hb20.visible = true   # as rodas dele sao giradas pelo carro.gd
-		hb20.get_parent().get_parent().call("usar_rodas_hb20")
+		corpo.call("usar_rodas_hb20")
+	elif _guardados.has(caminho):
+		var g: Dictionary = _guardados[caminho]
+		atual = g.molde
+		visual.add_child(atual)
+		rodas.assign(g.rodas)
+		animadores.assign(g.animadores)
+		hb20.visible = false
+		_ajustar()
 	else:
-		escolhido = caminho
 		_encaixar(novo)
 		hb20.visible = false
 
 	config.set_value("carro", "escolhido", escolhido)
 	config.save(SALVO)
+
+
+func _exit_tree() -> void:
+	for g: Dictionary in _guardados.values():
+		if is_instance_valid(g.molde) and not g.molde.is_inside_tree():
+			g.molde.free()
 
 
 func _otimizar_hb20() -> void:
@@ -250,10 +302,29 @@ func _otimizar_hb20() -> void:
 	Otimizar.juntar(hb20, soltas)
 
 
-# Ajusta tamanho, altura e centro do modelo novo usando o HB20 como medida.
+# Prepara o modelo uma unica vez: tamanho, rodas, volante e juncao das pecas.
 func _encaixar(modelo: Node3D) -> void:
 	var molde := Node3D.new()
 	molde.add_child(modelo)
+	hb20.get_parent().add_child(molde)
+	atual = molde
+	_posicionar(modelo)
+	_preparar_rodas(modelo)
+	for roda: Dictionary in rodas:
+		roda.repouso = (roda.no as Node3D).transform
+	var pecas: Array[Node3D] = []
+	Volante.achar(modelo, pecas)
+	var repousos: Array = pecas.map(func(n: Node3D) -> Transform3D: return n.transform)
+	_guardados[escolhido] = {"molde": molde, "modelo": modelo, "rodas": rodas.duplicate(),
+		"animadores": animadores.duplicate(), "volante": pecas, "repousos": repousos, "base": atual.transform}
+	_ajustar()
+	var soltas: Array = rodas.map(func(r: Dictionary) -> Node3D: return r.no)
+	soltas.append_array(pecas)   # o volante do modelo fica solto para poder girar
+	Otimizar.juntar(modelo, soltas)
+
+
+# Gira e escala o modelo usando o HB20 como medida.
+func _posicionar(modelo: Node3D) -> void:
 	var ref := _caixa(hb20, hb20.transform)
 	var caixa := _caixa(modelo, modelo.transform)
 	if ref.size == Vector3.ZERO or caixa.size == Vector3.ZERO:
@@ -274,37 +345,41 @@ func _encaixar(modelo: Node3D) -> void:
 
 	var pe_ref := ref.get_center() - Vector3(0, ref.size.y / 2.0, 0)
 	var pe_novo := girada.get_center() - Vector3(0, girada.size.y / 2.0, 0)
-	molde.transform = Transform3D(base * escala, pe_ref - pe_novo * escala)
-	hb20.get_parent().add_child(molde)
-	atual = molde
-	_assentar(molde, modelo)
-	_preparar_rodas(modelo)
-	hb20.get_parent().get_parent().call("registrar_rodas", rodas)
-	var soltas: Array = rodas.map(func(r: Dictionary) -> Node3D: return r.no)
-	# o volante do modelo fica solto para poder girar
-	var pecas: Array[Node3D] = []
-	Volante.achar(modelo, pecas)
-	if not pecas.is_empty():
-		var corpo := hb20.get_parent().get_parent() as Node3D
-		var dados: Dictionary = Volante.capturar(pecas, corpo.global_basis)
-		if not dados.is_empty():
-			corpo.set_meta("volante", dados)
-			soltas.append_array(pecas)
-	Otimizar.juntar(modelo, soltas)
+	atual.transform = Transform3D(base * escala, pe_ref - pe_novo * escala)
 
 
-# Encosta os pneus do modelo na mesma altura dos pneus do HB20.
-func _assentar(molde: Node3D, modelo: Node3D) -> void:
-	rodas.clear()
+# Recalcula rodas, altura e volante do carro que esta na tela (rapido).
+func _ajustar() -> void:
+	var g: Dictionary = _guardados[escolhido]
+	var carro := hb20.get_parent().get_parent() as Node3D
+	atual.transform = g.base   # senao a altura se acumulava a cada troca
+	for roda: Dictionary in rodas:
+		(roda.no as Node3D).transform = roda.repouso
+		(roda.no as Node3D).remove_meta("posicao_original")
+	for i in g.volante.size():
+		g.volante[i].transform = g.repousos[i]
+
+	# encosta os pneus na mesma altura dos pneus do HB20
+	var lista := rodas
+	rodas = []
 	_achar_rodas(hb20)
 	var chao := _fundo_das_rodas()
-	rodas.clear()
-	_achar_rodas(modelo)
+	rodas = lista
 	var fundo := _fundo_das_rodas()
-	rodas.clear()
 	if chao != INF and fundo != INF:
-		molde.position.y += chao - fundo
-	molde.position.y += float(config.get_value("altura", escolhido, 0.0))
+		atual.position.y += chao - fundo
+	atual.position.y += float(config.get_value("altura", escolhido, 0.0))
+
+	Rodas.preparar(rodas, carro)
+	carro.call("registrar_rodas", rodas)
+	var pecas: Array[Node3D] = []
+	pecas.assign(g.volante)
+	if carro.has_meta("volante"):
+		carro.remove_meta("volante")
+	if not pecas.is_empty():
+		var dados: Dictionary = Volante.capturar(pecas, carro.global_basis)
+		if not dados.is_empty():
+			carro.set_meta("volante", dados)
 
 
 func _fundo_das_rodas() -> float:
@@ -318,11 +393,15 @@ func _fundo_das_rodas() -> float:
 	return fundo
 
 
+# Subir e descer so mexe na altura: nao recarrega nada.
 func _altura(passo: float) -> void:
-	if escolhido == "":
+	if atual == null or _carregando != "":
 		return
 	config.set_value("altura", escolhido, float(config.get_value("altura", escolhido, 0.0)) + passo)
-	_trocar(escolhido)
+	atual.position.y += passo
+	var carro: Node = hb20.get_parent().get_parent()
+	carro.call("registrar_rodas", rodas)
+	config.save(SALVO)
 
 
 func _caixa(no: Node, t: Transform3D) -> AABB:
@@ -342,8 +421,11 @@ func _caixa(no: Node, t: Transform3D) -> AABB:
 
 
 func _girar() -> void:
-	if escolhido == "":
+	if atual == null or _carregando != "":
 		return
 	var giro: float = config.get_value("giro", escolhido, 0.0)
 	config.set_value("giro", escolhido, fmod(giro + 90.0, 360.0))
-	_trocar(escolhido)
+	_posicionar(_guardados[escolhido].modelo)
+	_guardados[escolhido].base = atual.transform
+	_ajustar()
+	config.save(SALVO)
