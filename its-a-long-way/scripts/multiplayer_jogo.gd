@@ -55,6 +55,10 @@ func _ready() -> void:
 	missoes.name = "Missoes"
 	missoes.rede = self
 	add_child(missoes)
+	var brinca: Node = load("res://scripts/brincadeiras.gd").new()
+	brinca.name = "Brincadeiras"
+	brinca.rede = self
+	add_child(brinca)
 	multiplayer.peer_disconnected.connect(_saiu)
 	multiplayer.connected_to_server.connect(_conectado)
 	multiplayer.connection_failed.connect(_falhou)
