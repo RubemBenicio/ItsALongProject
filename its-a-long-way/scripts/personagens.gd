@@ -11,6 +11,15 @@ const LISTA: Array[Dictionary] = [
 	{"nome": "Barbudo", "cena": "res://personagens/barbudo.glb"},
 	{"nome": "Joe", "cena": "res://personagens/joe.glb"},
 	{"nome": "Soldado", "cena": "res://personagens/soldado.glb"},
+	# mesmos modelos com roupa de outra cor (nao pesa nada a mais no disco)
+	{"nome": "Vaqueiro", "cena": "res://personagens/barbudo.glb", "tinta": {"barbudo_3": Color(1.3, 0.75, 0.4)}},
+	{"nome": "Pescador", "cena": "res://personagens/barbudo.glb", "tinta": {"barbudo_3": Color(0.55, 1.0, 0.65)}},
+	{"nome": "Forrozeiro", "cena": "res://personagens/barbudo.glb", "tinta": {"barbudo_3": Color(1.6, 0.35, 0.3)}},
+	{"nome": "Prefeito", "cena": "res://personagens/executivo.glb", "tinta": {"executivo_8": Color(4.0, 3.8, 3.3)}},
+	{"nome": "Vendedor", "cena": "res://personagens/executivo.glb", "tinta": {"executivo_8": Color(4.5, 1.6, 0.8)}},
+	{"nome": "Policial", "cena": "res://personagens/executivo.glb", "tinta": {"executivo_8": Color(0.9, 1.3, 3.2)}},
+	{"nome": "Romeiro", "cena": "res://personagens/joe.glb", "tinta": {"joe_7": Color(1.4, 1.35, 1.3)}},
+	{"nome": "Mecânico", "cena": "res://personagens/joe.glb", "tinta": {"joe_7": Color(0.45, 0.6, 1.1)}},
 ]
 
 ## id -> AnimationLibrary ja adaptada (montada uma vez so).
@@ -44,6 +53,8 @@ static func criar(id: int) -> Node3D:
 	var modelo := cena.instantiate() as Node3D
 	if id == 0:
 		return modelo
+	if LISTA[id].has("tinta"):
+		_pintar(modelo, LISTA[id].tinta)
 	var velho: Node = modelo.get_node_or_null("AnimationPlayer")
 	if velho != null:
 		modelo.remove_child(velho)
@@ -53,6 +64,26 @@ static func criar(id: int) -> Node3D:
 	modelo.add_child(anim)
 	anim.add_animation_library(&"", _biblioteca(id, modelo))
 	return modelo
+
+
+## material original -> {cor -> copia pintada}: cada cor e criada uma vez so.
+static var _pintados: Dictionary = {}
+
+
+static func _pintar(modelo: Node3D, tintas: Dictionary) -> void:
+	for no: Node in modelo.find_children("*", "MeshInstance3D", true, false):
+		var malha := no as MeshInstance3D
+		for s: int in range(malha.mesh.get_surface_count()):
+			var original := malha.get_active_material(s) as BaseMaterial3D
+			if original == null or not tintas.has(original.resource_name):
+				continue
+			var cor: Color = tintas[original.resource_name]
+			var chave: String = "%d %s" % [original.get_instance_id(), cor]
+			if not _pintados.has(chave):
+				var copia := original.duplicate() as BaseMaterial3D
+				copia.albedo_color = cor
+				_pintados[chave] = copia
+			malha.set_surface_override_material(s, _pintados[chave])
 
 
 ## Copia as animacoes da UAL1: so as rotacoes, mais o quadril na proporcao

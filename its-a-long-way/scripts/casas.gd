@@ -3,6 +3,7 @@ extends RefCounted
 
 const Montar = preload("res://scripts/montar.gd")
 const Texturas = preload("res://scripts/texturas.gd")
+const Festa = preload("res://scripts/aventuras/festa_area.gd")
 const AFASTAMENTO: float = 19.0
 const PAREDES: Array[Color] = [Color(0.95, 0.75, 0.35), Color(0.45, 0.72, 0.85), Color(0.92, 0.55, 0.50), Color(0.93, 0.91, 0.82)]
 
@@ -10,7 +11,7 @@ static var _malhas: Dictionary = {}
 
 
 static func tem(g: Node3D, i: int) -> bool:
-	return i > 1 and posmod(i, 3) == 1 and not g._cidade.eh_cidade(i) and not g._tem_posto(i)
+	return i > 1 and posmod(i, 3) == 1 and not Festa.no_chunk(g._cidade, i) and not g._cidade.eh_cidade(i) and not g._tem_posto(i)
 
 
 static func lugar(g: Node3D, i: int) -> Vector3:
@@ -22,6 +23,8 @@ static func lugar(g: Node3D, i: int) -> Vector3:
 ## A vegetacao nao nasce onde ha casa (inclui o quintal na frente).
 static func bloqueia(g: Node3D, x: float, z: float, raio: float) -> bool:
 	var i: int = int(floor(z / 40.0))
+	if Festa.no_chunk(g._cidade, i) and x > g._x_estrada(z) + 7.0 and x < g._x_estrada(z) + 27.0 + raio:
+		return true  # terreiro da festa
 	if not tem(g, i):
 		return false
 	var c: Vector3 = lugar(g, i)

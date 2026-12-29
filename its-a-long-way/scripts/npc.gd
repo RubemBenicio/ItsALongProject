@@ -2,11 +2,14 @@ extends Node3D
 ## Um NPC: fica parado ou anda pela calcada, para e fala quando voce chega.
 
 const Personagens = preload("res://scripts/personagens.gd")
+const Pacote = preload("res://scripts/pacote_personagens.gd")
 const VELOCIDADE: float = 1.2
 const DISTANCIA_FALA: float = 3.0
 const DISTANCIA_ATIVA: float = 50.0
 
 var personagem: int = 1
+var arquivo: String = ""  # modelo de personagens/pacote (com as animacoes dele)
+var _nomes: Dictionary = {}
 var fala: String = ""
 var animacao_parado: StringName = &"Idle"
 # pedestre (gerador nulo = parado)
@@ -25,16 +28,28 @@ var _giro_base: float = 0.0
 
 
 func _ready() -> void:
-	_modelo = Personagens.criar(personagem)
+	if arquivo != "":
+		_modelo = Pacote.criar(arquivo)
+		# arquivo sem animacao ficaria de bracos abertos: usa um personagem do jogo
+		if _modelo != null and _modelo.find_child("AnimationPlayer", true, false) == null:
+			_modelo.free()
+			_modelo = null
+	if _modelo == null:
+		arquivo = ""
+		_modelo = Personagens.criar(personagem)
 	add_child(_modelo)
 	for malha: Node in _modelo.find_children("*", "MeshInstance3D", true, false):
 		var m := malha as MeshInstance3D
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.visibility_range_end = DISTANCIA_ATIVA
 	_anim = _modelo.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	for nome: StringName in [&"Idle", &"Idle_Talking", &"Walk"]:
-		if _anim.has_animation(nome):
-			_anim.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
+	for nome: StringName in [&"Idle", &"Idle_Talking", &"Walk", &"Dance", &"Sitting_Idle"]:
+		var real: StringName = nome
+		if arquivo != "" and _anim != null:
+			real = Pacote.achar_animacao(_anim, nome)
+		_nomes[nome] = real
+		if _anim != null and _anim.has_animation(real):
+			_anim.get_animation(real).loop_mode = Animation.LOOP_LINEAR
 	_criar_corpo()
 	_balao = Label3D.new()
 	_balao.text = fala
@@ -49,7 +64,8 @@ func _ready() -> void:
 	if gerador != null:
 		_colocar_na_calcada()
 	_tocar(&"Walk" if gerador != null else animacao_parado)
-	_anim.advance(0.0)
+	if _anim != null:
+		_anim.advance(0.0)
 
 
 ## Camada 2: barra o jogador a pe, mas nao trava o carro.
@@ -69,8 +85,9 @@ func _criar_corpo() -> void:
 
 
 func _tocar(nome: StringName) -> void:
-	if _anim.current_animation != nome and _anim.has_animation(nome):
-		_anim.play(nome, 0.25)
+	var real: StringName = _nomes.get(nome, nome)
+	if _anim != null and _anim.current_animation != real and _anim.has_animation(real):
+		_anim.play(real, 0.25)
 
 
 func _colocar_na_calcada() -> void:
@@ -87,7 +104,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var ate: Vector3 = jogador.global_position - global_position
 	var distancia: float = ate.length()
-	_anim.active = distancia < DISTANCIA_ATIVA
+	if _anim != null:
+		_anim.active = distancia < DISTANCIA_ATIVA
 	var perto: bool = jogador.is_visible_in_tree() and distancia < DISTANCIA_FALA
 	_balao.visible = perto
 	if perto:  # vira para o jogador
@@ -99,7 +117,7 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, _giro_base, minf(delta * 3.0, 1.0))
 		_tocar(animacao_parado)
 		return
-	if not _anim.active:
+	if distancia >= DISTANCIA_ATIVA:
 		return
 	_tocar(&"Walk")
 	z_atual += sentido * VELOCIDADE * delta

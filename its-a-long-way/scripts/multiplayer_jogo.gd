@@ -6,7 +6,7 @@ const Missoes = preload("res://scripts/missoes_dupla.gd")
 const Saves = preload("res://scripts/saves.gd")
 
 const PORTA: int = 24565
-const VERSAO: int = 3
+const VERSAO: int = 4
 const Personagens = preload("res://scripts/personagens.gd")
 const MAXIMO: int = 4
 const ARQUIVO: String = "user://multiplayer.cfg"
@@ -60,6 +60,10 @@ func _ready() -> void:
 	brinca.name = "Brincadeiras"
 	brinca.rede = self
 	add_child(brinca)
+	var racha: Node = load("res://scripts/aventuras/racha.gd").new()
+	racha.name = "Racha"
+	racha.rede = self
+	add_child(racha)
 	multiplayer.peer_disconnected.connect(_saiu)
 	multiplayer.connected_to_server.connect(_conectado)
 	multiplayer.connection_failed.connect(_falhou)

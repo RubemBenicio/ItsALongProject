@@ -7,6 +7,8 @@ const Aviso = preload("res://scripts/aviso_combustivel.gd")
 const Saves = preload("res://scripts/saves.gd")
 const Oficina = preload("res://scripts/oficina.gd")
 var oficina: Node
+const Aventuras = preload("res://scripts/aventuras/aventuras.gd")
+var aventuras: Node
 ## true = o jogo atual tambem salva sozinho (ao pausar, sair e a cada 10 s).
 ## false = so salva quando voce clicar em Salvar.
 const AUTOSALVAR: bool = true
@@ -56,6 +58,10 @@ func _ready() -> void:
 	var radar: Node = preload("res://scripts/radar.gd").new()
 	radar.viagem = self
 	add_child(radar)
+	aventuras = Aventuras.new()
+	aventuras.name = "Aventuras"
+	aventuras.viagem = self
+	add_child(aventuras)
 
 
 ## Chamado pelo menu antes da capa. Nao move nada: a capa fica sempre no posto.
@@ -79,6 +85,7 @@ func abrir(numero: int, novo: bool) -> void:
 	tanque = clampf(float(dados.get("tanque", 1.0)), 0.0, 1.0)
 	metros = float(dados.get("metros", 0.0))
 	oficina.importar(dados)
+	aventuras.importar(dados)
 	var lugar: Variant = dados.get("carro")
 	if lugar is Transform3D and _gerador != null:
 		_ir_para(lugar)
@@ -99,6 +106,7 @@ func abrir_multi(lugar: Transform3D) -> void:
 	tanque = 1.0
 	metros = 0.0
 	oficina.importar({})
+	aventuras.importar({})
 	_ir_para(lugar)
 	if entregas != null:
 		entregas.importar({})
@@ -136,6 +144,7 @@ func salvar(destino: int = 0) -> bool:
 		"quando": Saves.agora(),
 	}
 	dados.merge(oficina.exportar())
+	dados.merge(aventuras.exportar())
 	if entregas != null:
 		dados.merge(entregas.exportar())
 	if not Saves.gravar(numero, dados):

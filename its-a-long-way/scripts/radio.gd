@@ -26,7 +26,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_som = AudioStreamPlayer.new()
 	_som.volume_db = VOLUME_DB
-	_som.finished.connect(func() -> void: _tocar(_atual + 1))
+	_som.finished.connect(_noticia)
 	add_child(_som)
 
 	var camada := CanvasLayer.new()
@@ -206,6 +206,33 @@ func _tocar(indice: int) -> void:
 	_titulo_faixa.text = _faixas[_atual].get_file().get_basename()
 	_botao_tocar.text = "Pausar"
 	_avisar("Rádio: " + _faixas[_atual].get_file().get_basename())
+
+
+## Radio comunitaria: uma noticia entre uma musica e outra.
+const Sons = preload("res://scripts/sons.gd")
+const NOTICIAS: Array[String] = [
+	"o jegue do Seu Raimundo foi visto atravessando a pista. Buzinem!",
+	"tem São João na entrada de cada cidade. Levem a fome.",
+	"a blitz hoje está educada, mas está lá. Parem e mostrem o documento.",
+	"romeiro pede carona na beira da estrada e paga em dia.",
+	"posto com lava-jato, lanchonete e rede. É só chegar.",
+	"quem leva ovo no frete não freia de supetão.",
+]
+var _n_noticia: int = 0
+
+
+func _noticia() -> void:
+	var vinheta := AudioStreamPlayer.new()
+	vinheta.stream = Sons.criar("copo")
+	add_child(vinheta)
+	vinheta.play()
+	_avisar("Rádio Comunitária: " + NOTICIAS[_n_noticia % NOTICIAS.size()])
+	_tempo_aviso = 7.0
+	_n_noticia += 1
+	await get_tree().create_timer(7.0).timeout
+	vinheta.queue_free()
+	if not _som.playing:
+		_tocar(_atual + 1)
 
 
 func _avisar(texto: String) -> void:

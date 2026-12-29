@@ -3,6 +3,8 @@ extends Node
 ## Cada NPC e filho do chunk, entao some junto com ele.
 
 const Npc = preload("res://scripts/npc.gd")
+const Pacote = preload("res://scripts/pacote_personagens.gd")
+const Personagens = preload("res://scripts/personagens.gd")
 const PEDESTRES_POR_CHUNK: int = 2  # aumente com cuidado: cada um pesa
 const AFASTAMENTO_CALCADA: float = 6.4
 
@@ -54,8 +56,11 @@ func _povoar(chunk: Variant, indice: int) -> void:
 
 func _criar(sorte: RandomNumberGenerator, falas: Array[String]) -> Node3D:
 	var npc: Node3D = Npc.new()
-	npc.personagem = sorte.randi_range(1, 4)  # o manequim nao vira NPC
+	npc.personagem = sorte.randi_range(1, Personagens.LISTA.size() - 1)  # o manequim nao vira NPC
 	npc.fala = falas[sorte.randi() % falas.size()]
+	var extras: PackedStringArray = Pacote.listar()
+	if not extras.is_empty() and sorte.randf() < 0.7:
+		npc.arquivo = extras[sorte.randi() % extras.size()]
 	return npc
 
 

@@ -981,7 +981,7 @@ func _ponto_bloqueado_pelo_posto(x: float, z: float, raio_objeto: float = 0.0) -
 	var z_local: float = dx * sin_estacao + dz * cos_estacao
 	if (
 		absf(x_local) <= POSTO_LARGURA_X * 0.5 + margem
-		and absf(z_local) <= POSTO_COMPRIMENTO_Z * 0.5 + margem
+		and absf(z_local) <= POSTO_COMPRIMENTO_Z * 0.5 + 6.0 + margem  # lanchonete e rede
 	):
 		return true
 	for acesso: Dictionary in _posto_acessos:
