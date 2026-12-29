@@ -7,6 +7,8 @@ const ARQUIVO: String = "user://dados.cfg"
 const Saves = preload("res://scripts/saves.gd")
 const Entregas = preload("res://scripts/entregas.gd")
 const TelaJogos = preload("res://scripts/tela_jogos.gd")
+const TelaPersonagem = preload("res://scripts/tela_personagem.gd")
+var _tela_personagem: Control
 const Rede = preload("res://scripts/multiplayer_jogo.gd")
 const TelaMultiplayer = preload("res://scripts/tela_multiplayer.gd")
 var _rede: Node
@@ -187,6 +189,12 @@ func _escolheu_jogo(numero: int) -> void:
 		_iniciar(numero, _modo_jogos == "novo")
 
 
+func _escolheu_personagem(id: int) -> void:
+	if _jogador != null:
+		_jogador.call("aplicar_personagem", id)
+	_rede.call("mudar_personagem", id)
+
+
 func _pausar() -> void:
 	_estado = "pausa"
 	if _rede.ativo:
@@ -230,7 +238,9 @@ func _input(event: InputEvent) -> void:
 	if (event as InputEventKey).keycode != KEY_ESCAPE:
 		return
 	get_viewport().set_input_as_handled()
-	if _tela_multi.visible:
+	if _tela_personagem.visible:
+		_tela_personagem.fechar()
+	elif _tela_multi.visible:
 		_tela_multi.voltar()
 	elif _jogos.visible:
 		_jogos.voltar_um_passo()
@@ -306,6 +316,10 @@ func _criar_interface() -> void:
 	_tela_multi.rede = _rede
 	_interface.add_child(_tela_multi)
 	_tela_multi.visibility_changed.connect(_esconder_fundo)
+	_tela_personagem = TelaPersonagem.new()
+	_interface.add_child(_tela_personagem)
+	_tela_personagem.visibility_changed.connect(_esconder_fundo)
+	_tela_personagem.escolhido.connect(_escolheu_personagem)
 	_texto_fps = _texto("", 16, Color(0.6, 1.0, 0.5))
 	_interface.add_child(_texto_fps)
 	_texto_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -367,6 +381,7 @@ func _criar_capa() -> void:
 	coluna.add_child(_botao("Carregar jogo", _abrir_jogos.bind("carregar"), 260.0))
 	coluna.add_child(_botao("Novo jogo", _abrir_jogos.bind("novo"), 260.0))
 	coluna.add_child(_botao("Multiplayer", func() -> void: _tela_multi.abrir(), 260.0))
+	coluna.add_child(_botao("Personagem", func() -> void: _tela_personagem.abrir(), 260.0))
 	coluna.add_child(_botao("Configurações", _abrir_config, 260.0))
 	coluna.add_child(_botao("Sair", _sair, 260.0))
 	for botao: Button in coluna.get_children():
@@ -466,7 +481,7 @@ func _criar_janela() -> void:
 
 ## Com uma janela aberta, a capa e a pausa somem de tras.
 func _esconder_fundo() -> void:
-	var aberta: bool = _janela.visible or (_jogos != null and _jogos.visible) or (_tela_multi != null and _tela_multi.visible)
+	var aberta: bool = _janela.visible or (_jogos != null and _jogos.visible) or (_tela_multi != null and _tela_multi.visible) or (_tela_personagem != null and _tela_personagem.visible)
 	_capa.visible = _estado == "capa" and not aberta
 	_pausa.visible = _estado == "pausa" and not aberta
 
