@@ -550,7 +550,7 @@ func _montar_config() -> void:
 	tela.add_child(_opcao("Mostrar HUD (velocímetro e avisos)", _ver_hud, _mudar_hud))
 	controles.add_child(_texto(
 		"W A S D: andar e dirigir\nMouse: olhar\nE: entrar e sair do carro\n" +
-		"Espaço: pular / frear\nF: buzina (no carro) / entregas (a pé)\nV: primeira pessoa    H: pet\nC: carros    T: clima    J: missões (multiplayer)\n" +
+		"Espaço: pular / frear\nF: buzina (no carro) / entregas (a pé)    R: borracharia / estepe\nV: primeira pessoa    H: pet\nC: carros    T: clima    J: missões (multiplayer)\n" +
 		"N / B / M: rádio\nO: gráficos    Esc: pausar", 18))
 	_janela_caixa.add_child(_botao("Voltar", func() -> void: _janela.visible = false))
 
