@@ -6,7 +6,8 @@ const Missoes = preload("res://scripts/missoes_dupla.gd")
 const Saves = preload("res://scripts/saves.gd")
 
 const PORTA: int = 24565
-const VERSAO: int = 1
+const VERSAO: int = 2
+const Personagens = preload("res://scripts/personagens.gd")
 const MAXIMO: int = 4
 const ARQUIVO: String = "user://multiplayer.cfg"
 const ENVIOS_POR_SEGUNDO: float = 20.0
@@ -116,7 +117,7 @@ func salvar_perfil() -> void:
 
 
 func _perfil() -> Dictionary:
-	return {"nome": eu_nome, "cor": eu_cor, "forma": eu_forma}
+	return {"nome": eu_nome, "cor": eu_cor, "forma": eu_forma, "personagem": Personagens.escolhido()}
 
 
 # ---------------- Conexao ----------------
@@ -192,6 +193,7 @@ func _pedir_entrada(versao: int, cidade: bool, perfil: Dictionary) -> void:
 		"nome": str(perfil.get("nome", "Jogador")).left(16),
 		"cor": perfil.get("cor", CORES_PADRAO[vaga % 4]),
 		"forma": int(perfil.get("forma", 0)),
+		"personagem": int(perfil.get("personagem", 0)),
 		"vaga": vaga,
 	}
 	_aceito.rpc_id(id, vaga)
@@ -402,6 +404,7 @@ func _criar_avatar(id: int) -> Dictionary:
 	var boneco: Node3D = _copiar(_jogador)
 	boneco.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(boneco)
+	_trocar_corpo(boneco, int(dados.get("personagem", 0)))
 	var marcador := _criar_marcador()
 	add_child(marcador)
 	_vestir(marcador, dados)
@@ -416,6 +419,53 @@ func _criar_avatar(id: int) -> Dictionary:
 	add_child(nome)
 	return {"carro": carro, "boneco": boneco, "marcador": marcador, "nome": nome,
 		"alvo_carro": Transform3D.IDENTITY, "alvo_boneco": Transform3D.IDENTITY, "dirigindo": false, "novo": true}
+
+
+## O boneco e uma copia do seu; troca pelo personagem que o outro escolheu.
+func _trocar_corpo(boneco: Node3D, id: int) -> void:
+	var velho: Node = boneco.get_node_or_null("CorpoHumano")
+	if velho != null:
+		boneco.remove_child(velho)
+		velho.queue_free()
+	var corpo: Node3D = Personagens.criar(id)
+	corpo.name = "CorpoHumano"
+	corpo.rotation.y = PI
+	boneco.add_child(corpo)
+	var anim := corpo.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	for nome: StringName in [&"Idle", &"Walk"]:
+		anim.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
+	anim.play(&"Idle")
+
+
+## Chamado pelo menu quando voce troca de personagem.
+func mudar_personagem(id: int) -> void:
+	var eu: int = multiplayer.get_unique_id()
+	if ativo and jogadores.has(eu):
+		jogadores[eu]["personagem"] = id
+		_personagem.rpc(id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _personagem(id: int) -> void:
+	var quem: int = multiplayer.get_remote_sender_id()
+	if jogadores.has(quem):
+		jogadores[quem]["personagem"] = id
+		_remover_avatar(quem)  # recriado com o novo corpo
+
+
+## Anda ou fica parado conforme o boneco se move.
+func _animar_boneco(boneco: Node3D, falta: Vector3) -> void:
+	var corpo := boneco.get_node_or_null("CorpoHumano") as Node3D
+	if corpo == null:
+		return
+	var anim := corpo.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	falta.y = 0.0
+	var andando: bool = falta.length() > 0.12
+	if andando:
+		corpo.rotation.y = atan2(falta.x, falta.z) - boneco.global_rotation.y
+	var nome: StringName = &"Walk" if andando else &"Idle"
+	if anim.current_animation != nome:
+		anim.play(nome, 0.2)
 
 
 func _remover_avatar(id: int) -> void:
@@ -503,6 +553,7 @@ func _process(delta: float) -> void:
 			else:
 				no.global_transform = no.global_transform.interpolate_with(alvo, peso)
 		boneco.visible = not a.dirigindo
+		_animar_boneco(boneco, (a.alvo_boneco as Transform3D).origin - boneco.global_position)
 		var foco: Vector3 = (carro if a.dirigindo else boneco).global_position
 		(a.marcador as Node3D).global_position = foco + Vector3.UP * 2.6
 		(a.marcador as Node3D).rotate_y(delta * 2.0)

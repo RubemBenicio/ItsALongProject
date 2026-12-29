@@ -9,6 +9,7 @@ extends CharacterBody3D
 ## - E (KEY_E): entra no carro mais proximo (grupo "carro") dentro do raio
 ##   DISTANCIA_ENTRAR_CARRO, chamando entrar_no_carro(jogador).
 
+const Personagens = preload("res://scripts/personagens.gd")
 const VELOCIDADE_MOVIMENTO: float = 5.0
 const VELOCIDADE_CORRIDA: float = 8.0
 const VELOCIDADE_PULO: float = 4.5
@@ -50,9 +51,30 @@ func _ready() -> void:
 		camera.current = true
 	_alvo_yaw = rotation.y
 	_alvo_pitch = _spring_arm.rotation.x
+	if Personagens.escolhido() != 0:  # 0 = manequim que ja esta na cena
+		aplicar_personagem(Personagens.escolhido())
+	else:
+		_configurar_animacoes()
+		_tocar_animacao(ANIM_IDLE)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Troca o corpo do jogador (usado pelo menu de personagem).
+func aplicar_personagem(id: int) -> void:
+	var novo: Node3D = Personagens.criar(id)
+	novo.rotation.y = PI  # o GLB olha para +Z
+	if _corpo != null:
+		novo.rotation.y = _corpo.rotation.y
+		remove_child(_corpo)
+		_corpo.queue_free()
+	novo.name = "CorpoHumano"
+	add_child(novo)
+	_corpo = novo
+	_animacao = novo.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_anim_atual = &""
 	_configurar_animacoes()
 	_tocar_animacao(ANIM_IDLE)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_animacao.advance(0.0)  # aplica a pose mesmo com o jogo pausado
 
 
 func _configurar_animacoes() -> void:
