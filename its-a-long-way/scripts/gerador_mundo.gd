@@ -146,6 +146,7 @@ const TIPOS_NATUREZA: Dictionary = {
 var _modelos: Dictionary = {}
 const Cidade = preload("res://scripts/cidade.gd")
 const Casas = preload("res://scripts/casas.gd")
+const Balada = preload("res://scripts/balada.gd")
 var _cidade := Cidade.new()
 var _trans_chao: Array[StandardMaterial3D] = []
 var _trans_acostamento: Array[StandardMaterial3D] = []
@@ -973,7 +974,7 @@ func _criar_dados_acesso_posto(z_centro: float, centro_x: float, centro_z: float
 ## Verdadeiro se o ponto (ou o raio do objeto) cai no patio do posto ou
 ## em um dos acessos, para remover toda a vegetacao dessas areas.
 func _ponto_bloqueado_pelo_posto(x: float, z: float, raio_objeto: float = 0.0) -> bool:
-	if Casas.bloqueia(self, x, z, raio_objeto):
+	if Casas.bloqueia(self, x, z, raio_objeto) or Balada.bloqueia(self, x, z, raio_objeto):
 		return true
 	if not _posto_ativo:
 		return false
@@ -1014,7 +1015,9 @@ func _gerar_decoracoes(chunk: Node3D, indice: int, z_base: float, bioma: int) ->
 	rng.seed = indice * 7919 + 13
 	var z_meio: float = z_base + TAMANHO_CHUNK * 0.5
 	var centro_chunk := Vector3(_x_estrada(z_meio), 0.0, z_meio)
-	if Casas.tem(self, indice):
+	if Balada.tem(self, indice):
+		etapas.append(Balada.criar.bind(self, chunk, indice))
+	if Casas.tem(self, indice) and not Balada.tem(self, indice):
 		etapas.append(Casas.criar.bind(self, chunk, indice))
 	match BIOMES[bioma]:
 		"floresta":

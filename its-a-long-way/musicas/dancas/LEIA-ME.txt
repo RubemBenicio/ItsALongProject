@@ -1,0 +1,3 @@
+Para trocar a batida de uma danca, coloque aqui um arquivo com o nome dela:
+jamal.mp3  bh.mp3  coxa.mp3  samba.mp3  frevo.mp3  forro.mp3  balada.mp3
+(.ogg e .wav tambem servem). O repositorio e publico: nao envie musica protegida.

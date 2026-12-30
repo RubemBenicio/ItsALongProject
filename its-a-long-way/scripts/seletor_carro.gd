@@ -85,15 +85,13 @@ func _preparar_rodas(modelo: Node3D) -> void:
 func _achar_rodas(no: Node) -> void:
 	for filho in no.get_children():
 		if filho is Node3D and filho.visible and _nome_de_roda(filho.name):
-			var caixa := _caixa(filho, filho.global_transform)
-			var carro := hb20.get_parent() as Node3D
-			var local := carro.global_transform.affine_inverse() * caixa
+			var local := _caixa_no_carro(filho)
 			# ignora pecas grandes demais para serem uma roda (ou um eixo)
 			if local.size.y > 0.2 and local.size.y < 1.4 and local.size.z < 1.4:
 				rodas.append({
 					"no": filho,
-					"centro": filho.global_transform.affine_inverse() * caixa.get_center(),
-					"raio": caixa.size.y / 2.0,
+					"centro": filho.global_transform.affine_inverse() * ((hb20.get_parent() as Node3D).global_transform * local.get_center()),
+					"raio": local.size.y / 2.0,
 				})
 				continue
 		_achar_rodas(filho)
@@ -101,7 +99,7 @@ func _achar_rodas(no: Node) -> void:
 
 func _nome_de_roda(nome: String) -> bool:
 	var n := nome.to_lower()
-	for fora in ["steer", "volante", "caliper", "brake", "arch", "well", "spare", "estepe"]:
+	for fora in ["steer", "volante", "taker", "mech", "caliper", "brake", "arch", "well", "spare", "estepe"]:
 		if fora in n:
 			return false
 	for dentro in ["wheel", "whell", "weals", "roda", "tire", "tyre", "pneu"]:
@@ -383,14 +381,17 @@ func _ajustar() -> void:
 
 
 func _fundo_das_rodas() -> float:
-	var carro := hb20.get_parent() as Node3D
-	var para_local := carro.global_transform.affine_inverse()
 	var fundo := INF
 	for roda in rodas:
-		var no: Node3D = roda.no
-		var caixa := para_local * _caixa(no, no.global_transform)
-		fundo = minf(fundo, caixa.position.y)
+		fundo = minf(fundo, _caixa_no_carro(roda.no).position.y)
 	return fundo
+
+
+# Caixa de uma peca medida pelos lados do carro. Medir pelos lados do mundo
+# fazia a peca "crescer" com o carro parado em diagonal, e a roda se perdia.
+func _caixa_no_carro(no: Node3D) -> AABB:
+	var carro := hb20.get_parent() as Node3D
+	return _caixa(no, carro.global_transform.affine_inverse() * no.global_transform)
 
 
 # Subir e descer so mexe na altura: nao recarrega nada.
