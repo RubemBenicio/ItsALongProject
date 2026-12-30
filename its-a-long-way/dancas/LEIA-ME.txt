@@ -1,0 +1,5 @@
+Coloque aqui as animacoes, com estes nomes (.fbx ou .glb):
+  jamal  bh  coxa  samba  frevo  forro
+Ex.: samba.fbx. Sem arquivo, o jogo usa a danca feita por codigo.
+Mixamo: baixe "FBX Binary", "Without Skin", 30 fps.
+Esta pasta fica fora do Git: nao publique arquivos que a licenca nao deixa.

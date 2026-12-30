@@ -26,6 +26,8 @@ const ENTRE_EIXOS: float = 2.53
 const ANGULO_MAXIMO_GRAUS: float = 32.0
 const RAPIDEZ_VOLANTE_GRAUS: float = 90.0
 const ADERENCIA_PNEUS: float = 8.5         # quanto o pneu segura na curva
+## Quao rapido o carro obedece as rodas (m/s2). Menor = escorrega mais.
+const ADERENCIA_LATERAL: float = 26.0
 const DISTANCIA_SAIDA: float = 2.2
 ## Fora do asfalto (terra e capim): menos aderencia e mais resistencia.
 const MEIA_PISTA: float = 5.0
@@ -435,20 +437,27 @@ func _physics_process(delta: float) -> void:
 
 	# Curva: o pneu so segura ate certo ponto (acima disso o carro sai de frente).
 	var segura: float = ADERENCIA_PNEUS * piso
+	var rotacao: float = 0.0  # rad/s
 	if absf(v) > 0.1:
 		var giro: float = v * tan(deg_to_rad(_direcao_atual)) / ENTRE_EIXOS
 		var giro_maximo: float = segura / maxf(absf(v), 1.0)
 		if freio_mao:
 			giro_maximo *= 1.8
-		rotation.y += clampf(giro, -giro_maximo, giro_maximo) * delta
+		rotacao = clampf(giro, -giro_maximo, giro_maximo)
+		rotation.y += rotacao * delta
 
-	# Depois de girar, a parte "de lado" da velocidade e o que derrapa.
+	# Modelo pelas rodas: o eixo de tras nao anda de lado, entao o carro gira
+	# em torno dele (o centro anda um pouco para dentro da curva) e a velocidade
+	# acompanha para onde os pneus apontam. Com o freio de mao a traseira solta.
 	var novo_plano: Vector3 = frente * v + lado * derrapagem
 	frente = -global_basis.z
 	lado = global_basis.x
-	v = novo_plano.dot(frente)
-	derrapagem = novo_plano.dot(lado)
-	derrapagem = move_toward(derrapagem, 0.0, segura * (0.35 if freio_mao else 1.0) * delta)
+	if freio_mao:
+		v = novo_plano.dot(frente)
+		derrapagem = move_toward(novo_plano.dot(lado), 0.0, segura * 0.35 * delta)
+	else:
+		var alvo_lateral: float = -rotacao * ENTRE_EIXOS * 0.5
+		derrapagem = move_toward(derrapagem, alvo_lateral, ADERENCIA_LATERAL * piso * delta)
 
 	velocity.x = frente.x * v + lado.x * derrapagem
 	velocity.z = frente.z * v + lado.z * derrapagem

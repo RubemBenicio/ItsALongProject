@@ -3,8 +3,10 @@ extends Node
 
 const Dancas = preload("res://scripts/dancas.gd")
 const Batidas = preload("res://scripts/batidas.gd")
+const Reais = preload("res://scripts/dancas_reais.gd")
 
 var dancando: int = -1
+var _real: Dictionary = {}  # animacao baixada, se houver
 var _painel: PanelContainer
 var _botao_abrir: Button
 var _b: float = 0.0
@@ -108,6 +110,7 @@ func dancar(i: int) -> void:
 	_b = 0.0
 	_yaw = j.rotation.y  # vira de frente para a camera
 	var d: Dictionary = Dancas.LISTA[i]
+	_real = Reais.abrir(d.id, self)
 	_som.stream = Batidas.som(d.id, d.bpm)
 	_som.play()
 	_pausar_radio(true)
@@ -117,6 +120,8 @@ func parar() -> void:
 	if dancando < 0:
 		return
 	dancando = -1
+	Reais.fechar(_real)
+	_real = {}
 	_som.stop()
 	_pausar_radio(false)
 	if is_instance_valid(_esq):
@@ -160,7 +165,10 @@ func _process(delta: float) -> void:
 		parar()
 		return
 	corpo.rotation.y = wrapf(_yaw - _jogador.rotation.y, -PI, PI)
-	Dancas.aplicar(_esq, Dancas.UAL, Dancas.pose(d.id, _b), corpo)
+	if _real.is_empty():
+		Dancas.aplicar(_esq, Dancas.UAL, Dancas.pose(d.id, _b), corpo)
+	else:
+		Reais.aplicar(_real, _esq, corpo, _b * 60.0 / float(d.bpm))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
