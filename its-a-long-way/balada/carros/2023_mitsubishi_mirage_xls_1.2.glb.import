@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://b284dr1m35ad2"
-path="res://.godot/imported/2023_mitsubishi_mirage_xls_1.2.glb-b0ec138f028966f4800ba3ba231ca41a.scn"
+path="res://.godot/imported/2023_mitsubishi_mirage_xls_1.2.glb-3053e020cfbeb86b3b5a7dc7758f4b99.scn"
 
 [deps]
 
-source_file="res://carros/2023_mitsubishi_mirage_xls_1.2.glb"
-dest_files=["res://.godot/imported/2023_mitsubishi_mirage_xls_1.2.glb-b0ec138f028966f4800ba3ba231ca41a.scn"]
+source_file="res://balada/carros/2023_mitsubishi_mirage_xls_1.2.glb"
+dest_files=["res://.godot/imported/2023_mitsubishi_mirage_xls_1.2.glb-3053e020cfbeb86b3b5a7dc7758f4b99.scn"]
 
 [params]
 

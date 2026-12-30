@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://ds54fenpwm8jo"
-path="res://.godot/imported/fiat_uno_2001.glb-90ec49324dc925e6808bfc35f60fb968.scn"
+path="res://.godot/imported/fiat_uno_2001.glb-dddc25b8a73128aa2db64b6b70a75f9a.scn"
 
 [deps]
 
-source_file="res://carros/fiat_uno_2001.glb"
-dest_files=["res://.godot/imported/fiat_uno_2001.glb-90ec49324dc925e6808bfc35f60fb968.scn"]
+source_file="res://balada/carros/fiat_uno_2001.glb"
+dest_files=["res://.godot/imported/fiat_uno_2001.glb-dddc25b8a73128aa2db64b6b70a75f9a.scn"]
 
 [params]
 

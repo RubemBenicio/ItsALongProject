@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://mrkek3s1l3uc"
-path="res://.godot/imported/2009_bmw_m5_e60.glb-d6c613ff97207877fca6695eb0a09d4c.scn"
+path="res://.godot/imported/2009_bmw_m5_e60.glb-af06909a00682f46e77efdeeb563eff2.scn"
 
 [deps]
 
-source_file="res://carros/2009_bmw_m5_e60.glb"
-dest_files=["res://.godot/imported/2009_bmw_m5_e60.glb-d6c613ff97207877fca6695eb0a09d4c.scn"]
+source_file="res://balada/carros/2009_bmw_m5_e60.glb"
+dest_files=["res://.godot/imported/2009_bmw_m5_e60.glb-af06909a00682f46e77efdeeb563eff2.scn"]
 
 [params]
 
