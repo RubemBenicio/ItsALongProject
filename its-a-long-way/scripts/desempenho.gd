@@ -4,6 +4,7 @@ extends Node
 ## chamado Desempenho, deixe-o por ULTIMO e anexe este script.
 
 const ARQUIVO: String = "user://graficos_v3.cfg"
+const Opcoes = preload("res://scripts/opcoes.gd")
 ## Cenario longe troca antes para a malha simples (1.0 = original). Perto fica igual.
 const DETALHE_CENARIO: float = 0.35
 const VEGETACAO_MIUDA: Array[String] = ["capim", "grama", "flor", "arbusto"]
@@ -84,7 +85,7 @@ func _process(delta: float) -> void:
 		_aplicar_clima()
 
 
-## O sol que desce recalculava o ceu em todo quadro. Agora so 2 vezes por segundo.
+## O sol que desce recalculava o ceu em todo quadro. Agora so a cada 2 segundos.
 func _atualizar_sol(delta: float) -> void:
 	var por_do_sol: Node = get_parent().get_node_or_null("PorDoSol")
 	if por_do_sol == null:
@@ -93,7 +94,7 @@ func _atualizar_sol(delta: float) -> void:
 	if get_tree().paused or por_do_sol.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	_relogio_sol += delta
-	if _relogio_sol >= 0.5:
+	if _relogio_sol >= 2.0:  # o ceu recalcula menos; o sol anda bem devagar
 		por_do_sol.call("_process", _relogio_sol)
 		_relogio_sol = 0.0
 
@@ -265,6 +266,27 @@ func _criar_interface() -> void:
 		botao.text = perfil
 		botao.pressed.connect(_usar_perfil.bind(perfil))
 		perfis.add_child(botao)
+
+	_titulo(lista, "Pessoas e trânsito")
+	var com_npcs := CheckButton.new()
+	com_npcs.text = "Pessoas (NPCs)"
+	com_npcs.button_pressed = Opcoes.npcs()
+	com_npcs.toggled.connect(func(sim: bool) -> void: Opcoes.mudar_npcs(sim, get_tree()))
+	lista.add_child(com_npcs)
+	var com_trafego := CheckButton.new()
+	com_trafego.text = "Trânsito (outros carros)"
+	com_trafego.button_pressed = Opcoes.trafego()
+	com_trafego.toggled.connect(Opcoes.mudar_trafego)
+	lista.add_child(com_trafego)
+	var fraco := Button.new()
+	fraco.text = "PC fraco (tudo no mínimo)"
+	fraco.pressed.connect(func() -> void:
+		var valores: Array = [30, 0.6, 0.0, 0.55, 0.2, 0.1, 0.2, 0]
+		for i: int in range(NOMES.size()):
+			_controles[i].value = valores[i]
+		com_npcs.button_pressed = false
+		com_trafego.button_pressed = false)
+	lista.add_child(fraco)
 
 	for secao: Array in [["Resolução", [1]], ["Sombras", [2]], ["Mundo", [3, 4, 5, 7]], ["Clima", [6]]]:
 		_titulo(lista, secao[0])

@@ -16,26 +16,38 @@ var _b: float = 0.0
 
 static var _cena: PackedScene
 static var _procurou: bool = false
+static var _arquivo: String = ""
 
 
 static func cena_do_gato() -> PackedScene:
-	if not _procurou:
-		_procurou = true
-		# aceita qualquer .fbx/.glb da pasta; o "naked" (sem lacos) vem primeiro
-		var nomes: Array = []
-		if DirAccess.dir_exists_absolute(PASTA):
-			for nome: String in ResourceLoader.list_directory(PASTA):
-				if nome.get_extension().to_lower() in ["fbx", "glb", "gltf"]:
-					nomes.append(nome)
-		nomes.sort_custom(func(a: String, b: String) -> bool: return a.to_lower().contains("naked") and not b.to_lower().contains("naked"))
-		for nome: String in nomes:
-			_cena = load(PASTA.path_join(nome)) as PackedScene
-			if _cena != null:
-				print("Gato NUB: usando ", nome)
-				break
-		if _cena == null:
-			print("Gato NUB: nenhum modelo em ", PASTA, " - usando o gato simples.")
+	if _procurou:
+		return _cena
+	_procurou = true
+	var achados: Array[String] = []
+	_procurar("res://", false, achados)
+	# o gato sem lacos ("naked") vem primeiro
+	achados.sort_custom(func(a: String, b: String) -> bool: return a.to_lower().contains("naked") and not b.to_lower().contains("naked"))
+	for caminho: String in achados:
+		_cena = load(caminho) as PackedScene
+		if _cena != null:
+			_arquivo = caminho
+			print("Gato NUB: usando ", caminho)
+			break
+	if _cena == null:
+		print("Gato NUB: nao achei .fbx/.glb em ", PASTA, ". La tem: ",
+			DirAccess.get_files_at(PASTA) if DirAccess.dir_exists_absolute(PASTA) else "a pasta nao existe")
 	return _cena
+
+
+## Serve: qualquer modelo dentro de balada/ (menos carros) ou com "nub" no nome.
+static func _procurar(pasta: String, na_balada: bool, achados: Array[String]) -> void:
+	for nome: String in ResourceLoader.list_directory(pasta):
+		if nome.ends_with("/"):
+			var sub: String = nome.trim_suffix("/")
+			if not sub.begins_with(".") and sub not in ["carros", "natureza", "personagens", "texturas", "musicas"]:
+				_procurar(pasta.path_join(sub), na_balada or sub.to_lower() in ["balada", "nub"], achados)
+		elif nome.get_extension().to_lower() in ["fbx", "glb", "gltf"] and (na_balada or nome.to_lower().contains("nub")):
+			achados.append(pasta.path_join(nome))
 
 
 func _ready() -> void:
@@ -61,18 +73,26 @@ func _ready() -> void:
 	_rosto()
 
 
-## Se o arquivo vier gigante ou minusculo, deixa com 1,5 m.
+## So para arquivo de outro nome: mede pelos ossos e deixa com 1,5 m.
+## Os arquivos oficiais do NUB ja vem no tamanho certo.
 func _ajustar_tamanho() -> void:
-	var total := AABB()
-	var tem: bool = false
-	var para_gato: Transform3D = global_transform.affine_inverse()
-	for m: MeshInstance3D in _modelo.find_children("*", "MeshInstance3D", true, false):
-		var caixa: AABB = (para_gato * m.global_transform) * m.get_aabb()
-		total = total.merge(caixa) if tem else caixa
-		tem = true
-	if tem and (total.size.y < 0.8 or total.size.y > 2.6):
-		_modelo.scale *= 1.5 / maxf(total.size.y, 0.001)
-		print("Gato NUB: tamanho corrigido (altura era %.2f m)" % total.size.y)
+	if _arquivo.get_file().to_lower() in ["naked_nub.fbx", "pink_nub.fbx"]:
+		return
+	var esqueletos: Array[Node] = _modelo.find_children("*", "Skeleton3D", true, false)
+	if esqueletos.is_empty():
+		return
+	var esqueleto := esqueletos[0] as Skeleton3D
+	var t: Transform3D = global_transform.affine_inverse() * esqueleto.global_transform
+	var baixo: float = INF
+	var alto: float = -INF
+	for osso: int in range(esqueleto.get_bone_count()):
+		var y: float = (t * esqueleto.get_bone_global_rest(osso).origin).y
+		baixo = minf(baixo, y)
+		alto = maxf(alto, y)
+	var altura: float = alto - baixo
+	if altura > 0.001 and (altura < 0.8 or altura > 2.6):
+		_modelo.scale *= 1.4 / altura
+		print("Gato NUB: tamanho corrigido (os ossos tinham %.2f m)" % altura)
 
 
 ## O arquivo vem sem a textura do rosto: olhos, nariz e boca presos a cabeca.

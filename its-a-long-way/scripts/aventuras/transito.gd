@@ -5,6 +5,7 @@ extends "res://scripts/aventuras/modulo.gd"
 const MODELOS: Array[String] = ["res://carros/chevrolet_celta.glb", "res://carros/ford_escort.glb",
 	"res://carros/ford_corcel.glb"]
 const COMPRIMENTO: float = 4.2
+const Opcoes = preload("res://scripts/opcoes.gd")
 const GIRO_MODELO: float = 0.0  # frente do modelo para +Z
 
 var _carros: Array[Dictionary] = []   # {no, z, vel, lado, espera}
@@ -57,6 +58,13 @@ func _ajustar(pai: Node3D, modelo: Node3D) -> void:
 
 
 func passo(delta: float) -> void:
+	if not Opcoes.trafego():
+		for c: Dictionary in _carros:
+			if (c.no as Node3D).visible:
+				c.no.visible = false
+				c.no.position.y = -50.0  # escondido nao pode travar ninguem
+				c.espera = 8.0
+		return
 	if _carros.is_empty():
 		_criar()
 	_bateu -= delta

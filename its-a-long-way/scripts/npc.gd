@@ -1,6 +1,7 @@
 extends Node3D
 ## Um NPC: fica parado ou anda pela calcada, para e fala quando voce chega.
 
+const Opcoes = preload("res://scripts/opcoes.gd")
 const Personagens = preload("res://scripts/personagens.gd")
 const Pacote = preload("res://scripts/pacote_personagens.gd")
 const VELOCIDADE: float = 1.2
@@ -27,7 +28,29 @@ var _balao: Label3D
 var _giro_base: float = 0.0
 
 
+var _montado: bool = false
+var _essencial: bool = false  # o passageiro da carona aparece sempre
+
+
 func _ready() -> void:
+	_essencial = get_parent().has_meta("essencial")
+	if not _essencial:
+		add_to_group("npc")
+	ligar(_essencial or Opcoes.npcs())
+
+
+## Desligado, o boneco nem e criado: nao gasta memoria nem placa de video.
+func ligar(sim: bool) -> void:
+	visible = sim
+	process_mode = Node.PROCESS_MODE_INHERIT if sim else Node.PROCESS_MODE_DISABLED
+	if sim and not _montado:
+		_montado = true
+		_montar()
+	for corpo: Node in find_children("*", "AnimatableBody3D", false, false):
+		(corpo as AnimatableBody3D).collision_layer = 2 if sim else 0
+
+
+func _montar() -> void:
 	if arquivo != "":
 		_modelo = Pacote.criar(arquivo)
 		# arquivo sem animacao ficaria de bracos abertos: usa um personagem do jogo

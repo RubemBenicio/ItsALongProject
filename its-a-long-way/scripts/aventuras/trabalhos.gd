@@ -112,6 +112,7 @@ func _passo_carona(delta: float) -> void:
 	_esperando = Node3D.new()
 	_esperando.position = base.ponto(proximo, -6.4)
 	add_child(_esperando)
+	_esperando.set_meta("essencial", true)
 	base.npc(_esperando, PASSAGEIROS[_quem][0], "Me dá uma carona?", Vector3(0, 0.1, 0), PI * 0.5)
 	base.placa(_esperando, "CARONA", Vector3(0, 2.6, 0), Color(1.0, 0.8, 0.3), 0.005)
 
