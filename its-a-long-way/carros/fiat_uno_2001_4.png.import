@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b03g1pihuajai"
-path.s3tc="res://.godot/imported/fiat_uno_2001_4.png-989ce687a6337428d49f6384114b7f3a.s3tc.ctex"
+path.s3tc="res://.godot/imported/fiat_uno_2001_4.png-93fc80a44d07cb9b94834c7da5eb053f.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -14,8 +14,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://balada/carros/fiat_uno_2001_4.png"
-dest_files=["res://.godot/imported/fiat_uno_2001_4.png-989ce687a6337428d49f6384114b7f3a.s3tc.ctex"]
+source_file="res://carros/fiat_uno_2001_4.png"
+dest_files=["res://.godot/imported/fiat_uno_2001_4.png-93fc80a44d07cb9b94834c7da5eb053f.s3tc.ctex"]
 
 [params]
 

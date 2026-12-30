@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://di7c2b01bmoy1"
-path.s3tc="res://.godot/imported/ac_-_bmw_1m_free_2.png-5abef958f6e2c691a1cd04cdfd65874b.s3tc.ctex"
+path.s3tc="res://.godot/imported/ac_-_bmw_1m_free_2.png-fc7faa83cfcdc88c970a342f8150e168.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -14,8 +14,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://balada/carros/ac_-_bmw_1m_free_2.png"
-dest_files=["res://.godot/imported/ac_-_bmw_1m_free_2.png-5abef958f6e2c691a1cd04cdfd65874b.s3tc.ctex"]
+source_file="res://carros/ac_-_bmw_1m_free_2.png"
+dest_files=["res://.godot/imported/ac_-_bmw_1m_free_2.png-fc7faa83cfcdc88c970a342f8150e168.s3tc.ctex"]
 
 [params]
 

@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxsggwgu3chy4"
-path.s3tc="res://.godot/imported/ac_-_mclaren_p1_free_25.png-c30257ad6f4e2f52c3a760f8c4e086d3.s3tc.ctex"
+path.s3tc="res://.godot/imported/ac_-_mclaren_p1_free_25.png-96e7ac8fcc5f13c06fa2113faab5d0e9.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -14,8 +14,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://balada/carros/ac_-_mclaren_p1_free_25.png"
-dest_files=["res://.godot/imported/ac_-_mclaren_p1_free_25.png-c30257ad6f4e2f52c3a760f8c4e086d3.s3tc.ctex"]
+source_file="res://carros/ac_-_mclaren_p1_free_25.png"
+dest_files=["res://.godot/imported/ac_-_mclaren_p1_free_25.png-96e7ac8fcc5f13c06fa2113faab5d0e9.s3tc.ctex"]
 
 [params]
 

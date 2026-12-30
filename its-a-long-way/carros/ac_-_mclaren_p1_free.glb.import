@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://hkyrrxiyhm6l"
-path="res://.godot/imported/ac_-_mclaren_p1_free.glb-42ffc844f4a6772b00c78817aaa64371.scn"
+path="res://.godot/imported/ac_-_mclaren_p1_free.glb-259eb175b9de3f7cb918d1835cd276c6.scn"
 
 [deps]
 
-source_file="res://balada/carros/ac_-_mclaren_p1_free.glb"
-dest_files=["res://.godot/imported/ac_-_mclaren_p1_free.glb-42ffc844f4a6772b00c78817aaa64371.scn"]
+source_file="res://carros/ac_-_mclaren_p1_free.glb"
+dest_files=["res://.godot/imported/ac_-_mclaren_p1_free.glb-259eb175b9de3f7cb918d1835cd276c6.scn"]
 
 [params]
 
