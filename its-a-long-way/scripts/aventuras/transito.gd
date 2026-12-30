@@ -15,6 +15,7 @@ func importar(_dados: Dictionary) -> void:
 	for c: Dictionary in _carros:
 		c.espera = 8.0
 		c.no.visible = false
+		c.no.position.y = -50.0
 
 
 func _criar() -> void:
@@ -30,8 +31,11 @@ func _criar() -> void:
 		else:
 			base.caixa(no, Color(0.2, 0.4, 0.7), Vector3(0, 0.8, 0), Vector3(1.7, 1.0, COMPRIMENTO))
 		# o primeiro vem de frente (lado esquerdo), o segundo vai no nosso sentido
+		no.position.y = -50.0
+		base.corpo_movel(no, Vector3(1.7, 1.4, COMPRIMENTO - 0.4))
 		_carros.append({"no": no, "z": 0.0, "vel": -14.0 if i == 0 else 9.0,
-			"lado": 2.5 if i == 0 else -2.5, "espera": 6.0 + i * 25.0})
+			"lado": 2.5 if i == 0 else -2.5, "espera": 6.0 + i * 25.0,
+			"ritmo": 0.0, "desvio": 0.0, "giro": 0.0})
 
 
 func _ajustar(pai: Node3D, modelo: Node3D) -> void:
@@ -64,20 +68,40 @@ func passo(delta: float) -> void:
 			if c.espera <= 0.0 and base.dirigindo():
 				c.z = z + (170.0 if c.vel < 0.0 else 90.0)
 				no.visible = true
+				c.ritmo = c.vel
+				c.desvio = 0.0
+				c.giro = 0.0
 			continue
-		c.z += c.vel * delta
-		no.position = base.ponto(c.z, c.lado)
-		no.rotation.y = base.giro_estrada(c.z) + (PI if c.vel < 0.0 else 0.0)
+		# depois de uma batida o outro carro e jogado para o lado e vai voltando
+		c.desvio = lerpf(c.desvio, 0.0, minf(0.8 * delta, 1.0))
+		c.giro = lerpf(c.giro, 0.0, minf(1.5 * delta, 1.0))
+		c.ritmo = move_toward(c.ritmo, c.vel, 4.0 * delta)
+		c.z += c.ritmo * delta
+		no.position = base.ponto(c.z, c.lado + c.desvio)
+		var rumo: float = base.giro_estrada(c.z) + (PI if c.vel < 0.0 else 0.0)
+		no.rotation.y = rumo + c.giro
 		var ate: Vector3 = no.position - base.carro.global_position
 		if base.dirigindo() and absf(ate.x) < 1.8 and absf(ate.z) < 3.8 and _bateu <= 0.0:
-			_bateu = 3.0
-			base.carro.velocity *= 0.1
-			base.carro.set("_velocidade_atual", 0.0)
-			base.som("cacapa")
-			base.avisar("Bateu! Ultrapasse com cuidado.")
-			get_tree().call_group("carga", "sacudir", 40.0)
-			no.visible = false
-			c.espera = 20.0
+			_bateu = 1.0
+			_bater(c, ate)
 		elif c.z < z - 40.0 or c.z > z + 260.0:
 			no.visible = false
+			no.position.y = -50.0   # escondido nao pode travar ninguem
 			c.espera = randf_range(10.0, 30.0)
+
+
+## Troca de impulso entre dois carros de peso parecido.
+func _bater(c: Dictionary, ate: Vector3) -> void:
+	var meu: Vector3 = base.carro.velocity
+	var dele := Vector3(0.0, 0.0, c.ritmo)
+	var normal: Vector3 = Vector3(-ate.x * 2.0, 0.0, -ate.z).normalized()   # dele para mim
+	var fechando: float = maxf((dele - meu).dot(normal), 2.0)
+	var impulso: Vector3 = normal * fechando * 0.7
+	base.carro.call("empurrar", impulso, ate * 0.5)
+	c.ritmo -= impulso.z
+	c.desvio += clampf(-impulso.x * 0.35 + signf(ate.x + 0.01) * 0.5, -2.0, 2.0)
+	c.giro = clampf(impulso.x * 0.08 + randf_range(-0.15, 0.15), -0.5, 0.5)
+	base.som("cacapa")
+	if fechando > 8.0:
+		base.avisar("Que pancada! Ultrapasse com cuidado.")
+	get_tree().call_group("carga", "sacudir", minf(fechando * 3.0, 40.0))

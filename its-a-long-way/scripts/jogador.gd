@@ -13,6 +13,10 @@ const Personagens = preload("res://scripts/personagens.gd")
 const VELOCIDADE_MOVIMENTO: float = 5.0
 const VELOCIDADE_CORRIDA: float = 8.0
 const VELOCIDADE_PULO: float = 4.5
+const ACELERACAO: float = 28.0        # arranca e para com um pouco de peso
+const CONTROLE_NO_AR: float = 0.3     # no ar quase nao da para mudar de rumo
+const PESO_QUEDA: float = 1.5         # desce mais rapido do que sobe
+const TOLERANCIA_PULO: float = 0.12   # ainda pula logo depois de sair da beirada
 const VELOCIDADE_SUAVIZACAO: float = 15.0
 const VELOCIDADE_GIRO_VISUAL: float = 12.0
 const SENSIBILIDADE_MOUSE: float = 0.002
@@ -36,6 +40,7 @@ var _alvo_pitch: float = 0.0
 var _pitch_min: float = -deg_to_rad(LIMITE_PITCH_GRAUS)
 var _pitch_max: float = deg_to_rad(LIMITE_PITCH_GRAUS)
 var _anim_atual: StringName = &""
+var _fora_do_chao: float = 0.0
 
 @onready var _spring_arm: SpringArm3D = $SpringArm3D
 @onready var _corpo: Node3D = get_node_or_null("CorpoHumano") as Node3D
@@ -137,12 +142,14 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	# Gravidade padrao definida nas configuricoes do projeto.
 	if not is_on_floor():
-		velocity += get_gravity() * delta
+		velocity += get_gravity() * (PESO_QUEDA if velocity.y < 0.0 else 1.0) * delta
+	_fora_do_chao = 0.0 if is_on_floor() else _fora_do_chao + delta
 
 	# Pulo.
-	var pulou: bool = Input.is_action_just_pressed("ui_accept") and is_on_floor()
+	var pulou: bool = Input.is_action_just_pressed("ui_accept") and _fora_do_chao < TOLERANCIA_PULO
 	if pulou:
 		velocity.y = VELOCIDADE_PULO
+		_fora_do_chao = TOLERANCIA_PULO
 
 	# Rotacao suave: yaw no corpo (arrasta a camera junto) e pitch no SpringArm3D.
 	rotation.y = lerp_angle(rotation.y, _alvo_yaw, VELOCIDADE_SUAVIZACAO * delta)
@@ -157,12 +164,10 @@ func _physics_process(delta: float) -> void:
 	var correndo: bool = Input.is_action_pressed("correr")
 	var velocidade_atual: float = VELOCIDADE_CORRIDA if correndo else VELOCIDADE_MOVIMENTO
 
-	if direcao != Vector3.ZERO:
-		velocity.x = direcao.x * velocidade_atual
-		velocity.z = direcao.z * velocidade_atual
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, VELOCIDADE_MOVIMENTO)
-		velocity.z = move_toward(velocity.z, 0.0, VELOCIDADE_MOVIMENTO)
+	var passo: float = ACELERACAO * (1.0 if is_on_floor() else CONTROLE_NO_AR) * delta
+	var plano := Vector2(velocity.x, velocity.z).move_toward(Vector2(direcao.x, direcao.z) * velocidade_atual, passo)
+	velocity.x = plano.x
+	velocity.z = plano.y
 
 	_atualizar_orientacao_visual(direcao, delta)
 	_atualizar_animacao(direcao, correndo, pulou or not is_on_floor())

@@ -1,18 +1,13 @@
 extends "res://scripts/aventuras/modulo.gd"
-## Fome e sono, lanchonete, rede, lava-jato (sujeira), pet e festa de interior.
+## Lava-jato (sujeira), pet e festa de interior.
 
+const Colisao = preload("res://scripts/colisao.gd")
 const Festa = preload("res://scripts/aventuras/festa_area.gd")
-const FOME_METROS: float = 9000.0     # de barriga cheia ate a fome apertar
-const SONO_SEGUNDOS: float = 1500.0   # 25 min jogando
 const SUJA_METROS: float = 6000.0
 const PET_METROS: float = 1800.0
 ## posicoes dentro do patio do posto (a estrada fica no lado -X)
-const LANCHONETE := Vector3(3.9, 0.1, -11.0)
 const LAVAJATO := Vector3(-3.5, 0.1, 11.5)
-const REDE := Vector3(5.4, 0.1, 13.0)
 
-var fome: float = 1.0
-var sono: float = 1.0
 var sujeira: float = 0.0
 var _ultima := Vector3.ZERO
 var _relogio: float = 0.0
@@ -21,40 +16,24 @@ var _pintados: Array[MeshInstance3D] = []
 var _pet_falta: float = PET_METROS
 var _pet_quer: bool = false
 var _latiu: bool = false
-var _sono_tela := ColorRect.new()
-var _pisca: float = 0.0
 var _festas: Dictionary = {}    # indice da cidade -> Node3D
 var _forro: AudioStreamWAV
 
 
-func _ready() -> void:
-	var camada := CanvasLayer.new()
-	camada.layer = 17
-	add_child(camada)
-	_sono_tela.color = Color(0, 0, 0, 0)
-	_sono_tela.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	camada.add_child(_sono_tela)
-	_sono_tela.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-
 func exportar() -> Dictionary:
-	return {"fome": fome, "sono": sono, "sujeira": sujeira}
+	return {"sujeira": sujeira}
 
 
 func importar(dados: Dictionary) -> void:
-	fome = float(dados.get("fome", 1.0))
-	sono = float(dados.get("sono", 1.0))
 	sujeira = float(dados.get("sujeira", 0.0))
 	_pet_quer = false
 	_pet_falta = PET_METROS
-	_sono_tela.color.a = 0.0
 
 
 func passo(delta: float) -> void:
 	var andou: float = Vector2(base.carro.global_position.x - _ultima.x, base.carro.global_position.z - _ultima.z).length()
 	_ultima = base.carro.global_position
 	if andou < 5.0 and base.dirigindo():
-		fome = maxf(fome - andou / FOME_METROS, 0.0)
 		var chuva: bool = _clima() in ["Chuva", "Tempestade"]
 		sujeira = clampf(sujeira + andou / SUJA_METROS * (3.0 if chuva else 1.0), 0.0, 1.0)
 		if _nome_pet() != "" and not _pet_quer:
@@ -63,8 +42,6 @@ func passo(delta: float) -> void:
 				_pet_quer = true
 				_latiu = false
 				base.avisar("Seu %s quer esticar as patas. Pare o carro." % _nome_pet())
-	sono = maxf(sono - delta / SONO_SEGUNDOS, 0.0)
-	_passo_sono(delta)
 	_relogio -= delta
 	if _relogio <= 0.0:
 		_relogio = 1.0
@@ -75,14 +52,6 @@ func passo(delta: float) -> void:
 	if _pet_quer and not _latiu and base.dirigindo() and Input.is_physical_key_pressed(KEY_F):
 		_latiu = true
 		base.avisar("Au au! (ele também quer passear)", 3.0)
-
-
-func _passo_sono(delta: float) -> void:
-	var alfa: float = 0.0
-	if sono < 0.15:  # piscadas cada vez mais pesadas, nunca apaga de vez
-		_pisca += delta
-		alfa = maxf(sin(_pisca * 1.3) - 0.75, 0.0) * 3.0
-	_sono_tela.color.a = minf(alfa, 0.75)
 
 
 func _clima() -> String:
@@ -142,7 +111,7 @@ func _sujar() -> void:
 			_pintados.append(malha)
 
 
-# ---------------- Lanchonete, lava-jato e rede no posto ----------------
+# ---------------- Lava-jato no posto ----------------
 
 func _construir_postos() -> void:
 	for chunk: Node in base.gerador._chunks.values():
@@ -152,27 +121,14 @@ func _construir_postos() -> void:
 		var no := Node3D.new()
 		no.name = "Parada"
 		posto.add_child(no)
-		# lanchonete
-		base.caixa(no, Color(0.75, 0.2, 0.15), LANCHONETE + Vector3(0, 0.55, 0), Vector3(1.0, 1.1, 2.4))
-		base.caixa(no, Color(0.95, 0.9, 0.8), LANCHONETE + Vector3(0, 2.5, 0), Vector3(2.0, 0.12, 3.0))
-		for z: float in [-1.4, 1.4]:
-			base.caixa(no, Color(0.3, 0.2, 0.1), LANCHONETE + Vector3(0.6, 1.25, z), Vector3(0.1, 2.5, 0.1))
-		base.placa(no, "LANCHONETE", LANCHONETE + Vector3(0, 2.95, 0), Color(1.0, 0.85, 0.4), 0.004)
-		base.npc(no, "Vendedor", "Pastel e caldo de cana, oito reais!", LANCHONETE + Vector3(0.9, 0, 0), -PI * 0.5)
 		# lava-jato
 		for z: float in [-1.8, 1.8]:
 			base.caixa(no, Color(0.1, 0.4, 0.8), LAVAJATO + Vector3(0, 1.5, z), Vector3(0.18, 3.0, 0.18))
 		base.caixa(no, Color(0.1, 0.4, 0.8), LAVAJATO + Vector3(0, 3.0, 0), Vector3(0.18, 0.18, 3.8))
 		base.placa(no, "LAVA-JATO  R$ 10", LAVAJATO + Vector3(0, 3.5, 0), Color(0.6, 0.9, 1.0), 0.004)
+		base.juntar(no)
+		Colisao.solido(no, 0.25, 2.8)
 		base.npc(no, "Mecânico", "Deixo seu carro brilhando.", LAVAJATO + Vector3(1.6, 0, 1.8), -PI * 0.5)
-		# rede de descanso
-		for z: float in [-1.3, 1.3]:
-			base.caixa(no, Color(0.35, 0.22, 0.1), REDE + Vector3(0, 0.8, z), Vector3(0.14, 1.6, 0.14))
-		base.caixa(no, Color(0.9, 0.5, 0.2), REDE + Vector3(0, 0.62, 0), Vector3(0.7, 0.08, 1.7))
-		for z: float in [-1.0, 1.0]:
-			var ponta: MeshInstance3D = base.caixa(no, Color(0.9, 0.5, 0.2), REDE + Vector3(0, 0.82, z * 1.05), Vector3(0.6, 0.06, 0.55))
-			ponta.rotation.x = -z * 0.75
-		base.placa(no, "REDE", REDE + Vector3(0, 2.0, 0), Color(0.9, 0.9, 0.9), 0.003)
 
 
 ## Ponto do posto mais proximo, em coordenadas do mundo.
@@ -186,15 +142,6 @@ func _no_posto(local: Vector3, raio: float) -> bool:
 	return false
 
 
-func _comer(preco: int, nome: String) -> void:
-	if not base.viagem.entregas.gastar(preco):
-		base.avisar("Dinheiro não deu. Faça uma carona ou um frete.")
-		return
-	fome = 1.0
-	base.som("gole")
-	base.avisar("%s! Barriga cheia." % nome)
-
-
 func _lavar() -> void:
 	if not base.viagem.entregas.gastar(10):
 		base.avisar("Lavar custa R$ 10.")
@@ -203,17 +150,6 @@ func _lavar() -> void:
 	_sujar()
 	base.som("servir")
 	base.avisar("Carro lavado, brilhando!")
-
-
-func _dormir() -> void:
-	sono = 1.0
-	_pisca = 0.0
-	var escurece := create_tween()
-	_sono_tela.color = Color(0, 0, 0, 0)
-	escurece.tween_property(_sono_tela, "color:a", 1.0, 0.8)
-	escurece.tween_interval(1.2)
-	escurece.tween_property(_sono_tela, "color:a", 0.0, 1.0)
-	base.avisar("Um cochilo na rede... novo em folha!")
 
 
 func _passear() -> void:
@@ -230,33 +166,17 @@ func oferta() -> Dictionary:
 	var quieto: bool = not base.dirigindo() or base.parado()
 	if not quieto:
 		return {}
-	if fome < 0.95 and _no_posto(LANCHONETE, 5.0):
-		return {"texto": "comer um pastel (R$ 8)", "acao": _comer.bind(8, "Pastel e caldo de cana")}
 	if sujeira > 0.1 and base.dirigindo() and _no_posto(LAVAJATO, 6.0):
 		return {"texto": "lavar o carro (R$ 10)", "acao": _lavar}
-	if sono < 0.9 and not base.dirigindo() and _no_posto(REDE, 2.8):
-		return {"texto": "dormir na rede", "acao": _dormir}
-	if fome < 0.95 and _perto_da_festa():
-		return {"texto": "comer canjica na festa (R$ 5)", "acao": _comer.bind(5, "Canjica quentinha")}
 	if _pet_quer and base.parado():
 		return {"texto": "deixar o %s passear" % _nome_pet(), "acao": _passear}
 	return {}
 
 
 func status() -> String:
-	var avisos: PackedStringArray = ["Fome %s   Sono %s" % [_barra(1.0 - fome), _barra(1.0 - sono)]]
 	if sujeira > 0.5:
-		avisos.append("Carro sujo de barro (lava-jato no posto)")
-	if fome < 0.2:
-		avisos.append("Barriga roncando!")
-	if sono < 0.15:
-		avisos.append("Olhos pesando... procure uma rede no posto.")
-	return "\n".join(avisos)
-
-
-func _barra(v: float) -> String:
-	var cheios: int = clampi(roundi(v * 5.0), 0, 5)
-	return "■".repeat(cheios) + "□".repeat(5 - cheios)
+		return "Carro sujo de barro (lava-jato no posto)"
+	return ""
 
 
 # ---------------- Festa de interior ----------------
@@ -264,13 +184,6 @@ func _barra(v: float) -> String:
 func _z_festa(volta: int) -> float:
 	var c: RefCounted = base.gerador._cidade
 	return (c.PRIMEIRA + volta * c.PERIODO) * 40.0 - 40.0
-
-
-func _perto_da_festa() -> bool:
-	for no: Node3D in _festas.values():
-		if base.eu().distance_to(no.position + Vector3(13, 0, 0)) < 14.0:
-			return true
-	return false
 
 
 func _construir_festas() -> void:
@@ -331,6 +244,8 @@ func _montar_festa(z: float) -> Node3D:
 	musica.position = Vector3(14.0, 2.0, 0)
 	no.add_child(musica)
 	musica.play.call_deferred()
+	base.juntar(no)
+	Colisao.solido(no)
 	return no
 
 

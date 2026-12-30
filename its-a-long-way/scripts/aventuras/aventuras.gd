@@ -12,6 +12,7 @@ const Npc = preload("res://scripts/npc.gd")
 const Personagens = preload("res://scripts/personagens.gd")
 const Sons = preload("res://scripts/sons.gd")
 const Tema = preload("res://scripts/tema_painel.gd")
+const Montar = preload("res://scripts/montar.gd")
 const TECLA: Key = KEY_Q
 
 var viagem: Node
@@ -26,6 +27,7 @@ var _dica: Label
 var _recado: Label
 var _tempo_recado: float = 0.0
 var _oferta: Dictionary = {}
+var _relogio_texto: float = 0.0
 var _som := AudioStreamPlayer.new()
 
 
@@ -85,12 +87,16 @@ func _physics_process(delta: float) -> void:
 	_camada.visible = viagem.hud
 	_tempo_recado -= delta
 	_recado.visible = _tempo_recado > 0.0
-	var linhas: PackedStringArray = []
-	if viagem.entregas != null:
-		linhas.append("Carteira: R$ %d" % viagem.entregas.dinheiro)
-	_oferta = {}
 	for m: Node in modulos:
 		m.passo(delta)
+	# textos e ofertas nao precisam ser refeitos 60 vezes por segundo
+	_relogio_texto -= delta
+	if _relogio_texto > 0.0:
+		return
+	_relogio_texto = 0.1
+	var linhas: PackedStringArray = []
+	_oferta = {}
+	for m: Node in modulos:
 		if _oferta.is_empty():
 			_oferta = m.oferta()
 		var s: String = m.status()
@@ -205,6 +211,45 @@ func caixa(pai: Node3D, cor: Color, pos: Vector3, tam: Vector3) -> MeshInstance3
 	peca.visibility_range_end = 150.0
 	pai.add_child(peca)
 	return peca
+
+
+## Junta as caixas e cones parados de um cenario numa malha so (menos chamadas
+## de desenho). Chame depois de montar; NPCs, placas e luzes ficam como estao.
+func juntar(pai: Node3D) -> void:
+	var montar: RefCounted = Montar.new()
+	var usadas: Array[MeshInstance3D] = []
+	for filho: Node in pai.get_children():
+		var peca := filho as MeshInstance3D
+		if peca == null or not peca.mesh is PrimitiveMesh or peca.material_override == null:
+			continue
+		montar.forma(peca.mesh, peca.material_override, peca.transform)
+		usadas.append(peca)
+	if usadas.size() < 2:
+		return
+	var nova := MeshInstance3D.new()
+	nova.mesh = montar.pronta()
+	nova.visibility_range_end = 150.0
+	nova.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pai.add_child(nova)
+	for peca: MeshInstance3D in usadas:
+		pai.remove_child(peca)
+		peca.queue_free()
+
+
+## Corpo para coisas que andam: segura quem esta a pe. O carro fica de fora
+## porque a batida dele e calculada com impulso, no proprio modulo.
+func corpo_movel(no: Node3D, tam: Vector3) -> void:
+	var corpo := AnimatableBody3D.new()
+	corpo.sync_to_physics = false
+	var forma := BoxShape3D.new()
+	forma.size = tam
+	var colisao := CollisionShape3D.new()
+	colisao.shape = forma
+	colisao.position.y = tam.y * 0.5
+	corpo.add_child(colisao)
+	no.add_child(corpo)
+	corpo.add_collision_exception_with(carro)
+	carro.add_collision_exception_with(corpo)
 
 
 var _tintas: Dictionary = {}

@@ -91,16 +91,13 @@ func _abrir_caixa() -> void:
 	_achado.queue_free()
 	_achado = null
 	base.som("tabela")
-	match int(_achado_z / ACHADO_CADA) % 3:
+	match int(_achado_z / ACHADO_CADA) % 2:
 		0:
 			galoes += 1
 			base.avisar("Achou um galão de água para o radiador.")
 		1:
 			base.ganhar(12)
 			base.avisar("Achou uma carteira esquecida: R$ 12.")
-		2:
-			base.modulos[2].fome = 1.0
-			base.avisar("Achou um saco de umbu maduro. Barriga cheia!")
 
 
 func _por_agua() -> void:

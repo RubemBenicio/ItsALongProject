@@ -1,11 +1,13 @@
 extends "res://scripts/aventuras/modulo.gd"
 ## Tecla I: album de placas e cidades, tuning e racha. F10: modo foto.
 
+const Colisao = preload("res://scripts/colisao.gd")
 const Tema = preload("res://scripts/tema_painel.gd")
 const PLACA_CADA: float = 800.0
 const NOMES: Array[String] = ["Várzea Alegre", "Farias Brito", "Assaré", "Antonina do Norte", "Cariús",
 	"Jucás", "Saboeiro", "Aiuaba", "Campos Sales", "Araripe", "Potengi", "Altaneira"]
-const PRECO_TUNING: int = 20
+## Preco de cada mudanca (0 = de graca). Tirar o enfeite tambem e de graca.
+const PRECOS: Dictionary = {"cor": 0, "frase": 5, "calota": 5, "bagageiro": 8, "neon": 10}
 const FRASES: Array[String] = ["", "Deus é fiel", "Não me siga, também tô perdido", "Devagar e sempre",
 	"Foi Deus que me deu", "Corro porque a sogra vem atrás", "Saudade é o que não buzina"]
 const NEONS: Array[Color] = [Color.BLACK, Color(1.0, 0.1, 0.6), Color(0.1, 0.8, 1.0), Color(0.2, 1.0, 0.3), Color(1.0, 0.5, 0.0)]
@@ -103,6 +105,7 @@ func _passo_album() -> void:
 		_marco.position = base.ponto(n * PLACA_CADA, -7.0)
 		add_child(_marco)
 		base.caixa(_marco, Color(0.4, 0.42, 0.45), Vector3(0, 1.0, 0), Vector3(0.12, 2.0, 0.12))
+		Colisao.coluna(_marco, Vector3.ZERO, 0.14, 2.0)
 		base.placa(_marco, "%s\n%d km" % [NOMES[(n - 1) % NOMES.size()], 12 + n * 7 % 40], Vector3(0, 2.5, 0), Color(0.75, 1.0, 0.8), 0.004)
 	var nome: int = (n - 1) % NOMES.size()
 	if absf(z - n * PLACA_CADA) < 6.0 and not placas.has(nome):
@@ -172,8 +175,15 @@ func _passo_enfeites(delta: float) -> void:
 
 
 func _tunar(tipo: String) -> void:
-	if not base.viagem.entregas.gastar(PRECO_TUNING):
-		base.avisar("Cada mudança custa R$ %d." % PRECO_TUNING)
+	var tirando: bool = false   # a proxima opcao e "sem"
+	match tipo:
+		"frase": tirando = (_frase + 1) % FRASES.size() == 0
+		"neon": tirando = (_neon + 1) % NEONS.size() == 0
+		"calota": tirando = (_calota + 1) % CALOTAS.size() == 0
+		"bagageiro": tirando = _bagageiro
+	var preco: int = 0 if tirando else int(PRECOS[tipo])
+	if preco > 0 and not base.viagem.entregas.gastar(preco):
+		base.avisar("Essa mudança custa R$ %d." % preco)
 		return
 	match tipo:
 		"frase": _frase = (_frase + 1) % FRASES.size()
@@ -184,6 +194,10 @@ func _tunar(tipo: String) -> void:
 	base.som("tabela")
 	_relogio = 0.0
 	_abrir()
+
+
+func _preco(tipo: String) -> String:
+	return "grátis" if int(PRECOS[tipo]) == 0 else "R$ %d" % PRECOS[tipo]
 
 
 ## Pinta a lataria: os materiais com nome de pintura ou, se nao houver,
@@ -224,10 +238,42 @@ func _pintar() -> void:
 	for mat: BaseMaterial3D in escolhidos:
 		var copia := mat.duplicate() as BaseMaterial3D
 		copia.albedo_color = CORES[_cor]
+		var nome_mat: String = mat.resource_name.to_lower()
+		if "paint" in nome_mat or "pintura" in nome_mat or "lataria" in nome_mat or "body" in nome_mat:
+			copia.albedo_texture = null    # tinta lisa: a cor nao mistura com a antiga
+			copia.vertex_color_use_as_albedo = false
+		elif copia.albedo_texture != null:  # textura unica do carro: mantem os detalhes
+			copia.albedo_texture = _cinza(copia.albedo_texture)
 		for par: Array in por_material[mat][1]:
 			var malha: MeshInstance3D = par[0]
 			_pintadas.append([malha, par[1], malha.get_surface_override_material(par[1])])
 			malha.set_surface_override_material(par[1], copia)
+
+
+var _cinzas: Dictionary = {}
+
+
+## Versao clara em preto e branco da textura: mantem os detalhes e aceita cor.
+func _cinza(textura: Texture2D) -> Texture2D:
+	if not _cinzas.has(textura):
+		var img: Image = textura.get_image()
+		if img == null or (img.is_compressed() and img.decompress() != OK):
+			return textura
+		img.clear_mipmaps()
+		if maxi(img.get_width(), img.get_height()) > 512:
+			img.resize(512, 512)
+		img.convert(Image.FORMAT_L8)
+		var pontos: PackedByteArray = img.get_data()
+		var soma: int = 0
+		for p: int in pontos:
+			soma += p
+		var ganho: float = clampf(200.0 * pontos.size() / maxf(soma, 1.0), 1.0, 6.0)
+		for i: int in range(pontos.size()):
+			pontos[i] = mini(int(pontos[i] * ganho), 255)
+		var nova := Image.create_from_data(img.get_width(), img.get_height(), false, Image.FORMAT_L8, pontos)
+		nova.generate_mipmaps()
+		_cinzas[textura] = ImageTexture.create_from_image(nova)
+	return _cinzas[textura]
 
 
 ## Disco colorido por fora de cada roda (so em carros com rodas separadas).
@@ -270,12 +316,12 @@ func _abrir() -> void:
 	var lista: Label = Tema.texto(", ".join(vistas) if not vistas.is_empty() else "Nenhuma placa ainda.", 15, Tema.CREME)
 	lista.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	coluna.add_child(lista)
-	coluna.add_child(Tema.texto("TUNING (R$ %d cada)" % PRECO_TUNING, 18, Tema.LARANJA))
-	Tema.botao(coluna, "Adesivo: %s" % (FRASES[_frase] if _frase > 0 else "sem")).pressed.connect(_tunar.bind("frase"))
-	Tema.botao(coluna, "Neon: %s" % NOMES_NEON[_neon]).pressed.connect(_tunar.bind("neon"))
-	Tema.botao(coluna, "Bagageiro: %s" % ("sim" if _bagageiro else "não")).pressed.connect(_tunar.bind("bagageiro"))
-	Tema.botao(coluna, "Cor: %s" % NOMES_CORES[_cor]).pressed.connect(_tunar.bind("cor"))
-	Tema.botao(coluna, "Calotas: %s" % NOMES_CALOTAS[_calota]).pressed.connect(_tunar.bind("calota"))
+	coluna.add_child(Tema.texto("TUNING", 18, Tema.LARANJA))
+	Tema.botao(coluna, "Adesivo: %s   (%s)" % [FRASES[_frase] if _frase > 0 else "sem", _preco("frase")]).pressed.connect(_tunar.bind("frase"))
+	Tema.botao(coluna, "Neon: %s   (%s)" % [NOMES_NEON[_neon], _preco("neon")]).pressed.connect(_tunar.bind("neon"))
+	Tema.botao(coluna, "Bagageiro: %s   (%s)" % ["sim" if _bagageiro else "não", _preco("bagageiro")]).pressed.connect(_tunar.bind("bagageiro"))
+	Tema.botao(coluna, "Cor: %s   (%s)" % [NOMES_CORES[_cor], _preco("cor")]).pressed.connect(_tunar.bind("cor"))
+	Tema.botao(coluna, "Calotas: %s   (%s)" % [NOMES_CALOTAS[_calota], _preco("calota")]).pressed.connect(_tunar.bind("calota"))
 	Tema.botao(coluna, "Começar racha de 1 km").pressed.connect(func() -> void:
 		_fechar()
 		get_tree().call_group("racha", "comecar"))

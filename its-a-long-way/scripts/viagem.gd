@@ -2,6 +2,7 @@ extends Node
 ## Combustivel, abastecimento no posto, buzina (F), salvar nos 2 jogos e as
 ## placas verdes de Tarrafas. O menu.gd cria este no sozinho.
 
+const Colisao = preload("res://scripts/colisao.gd")
 const Sons = preload("res://scripts/sons.gd")
 const Aviso = preload("res://scripts/aviso_combustivel.gd")
 const Saves = preload("res://scripts/saves.gd")
@@ -282,6 +283,7 @@ func _criar_placa(z: float) -> Node3D:
 	add_child(no)
 	for x: float in [-6.6, 6.6]:
 		_caixa(no, _cinza, Vector3(x, 3.4, 0), Vector3(0.28, 6.8, 0.28))
+		Colisao.coluna(no, Vector3(x, 0.0, 0), 0.3, 6.8)
 	_caixa(no, _cinza, Vector3(0, 6.75, -0.1), Vector3(13.5, 0.2, 0.2))
 	_caixa(no, _branco, Vector3(0, 5.55, 0.02), Vector3(8.4, 2.7, 0.08))
 	_caixa(no, _verde, Vector3(0, 5.55, 0.04), Vector3(8.2, 2.5, 0.08))

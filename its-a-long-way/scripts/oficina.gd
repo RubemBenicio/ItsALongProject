@@ -2,6 +2,7 @@ extends Node
 ## Pneu furado e borracharia no posto. Criado pelo viagem.gd.
 ## R parado ao lado da borracharia: conserta. R a pe, ao lado do carro: estepe.
 
+const Colisao = preload("res://scripts/colisao.gd")
 const Montar = preload("res://scripts/montar.gd")
 const Texturas = preload("res://scripts/texturas.gd")
 const Sons = preload("res://scripts/sons.gd")
@@ -157,6 +158,7 @@ func _construir() -> void:
 		peca.mesh = _malha
 		peca.visibility_range_end = 120.0
 		casa.add_child(peca)
+		Colisao.solido(casa, 0.25, 2.6)
 		var nome := Label3D.new()
 		nome.text = "BORRACHARIA"
 		nome.font_size = 96

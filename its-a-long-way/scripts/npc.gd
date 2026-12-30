@@ -5,7 +5,7 @@ const Personagens = preload("res://scripts/personagens.gd")
 const Pacote = preload("res://scripts/pacote_personagens.gd")
 const VELOCIDADE: float = 1.2
 const DISTANCIA_FALA: float = 3.0
-const DISTANCIA_ATIVA: float = 50.0
+const DISTANCIA_ATIVA: float = 40.0
 
 var personagem: int = 1
 var arquivo: String = ""  # modelo de personagens/pacote (com as animacoes dele)

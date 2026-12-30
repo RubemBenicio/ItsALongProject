@@ -27,6 +27,13 @@ const ANGULO_MAXIMO_GRAUS: float = 32.0
 const RAPIDEZ_VOLANTE_GRAUS: float = 90.0
 const ADERENCIA_PNEUS: float = 8.5         # quanto o pneu segura na curva
 const DISTANCIA_SAIDA: float = 2.2
+## Fora do asfalto (terra e capim): menos aderencia e mais resistencia.
+const MEIA_PISTA: float = 5.0
+const ADERENCIA_TERRA: float = 0.7
+const ATRITO_TERRA: float = 1.1
+## Batidas mais fortes que isto (m/s contra o obstaculo) sacodem o carro.
+const BATIDA_MINIMA: float = 3.0
+const QUIQUE: float = 0.25               # quanto o carro volta na batida
 ## Tempo minimo (ms) entre entrar no carro e poder sair com E de novo.
 const COOLDOWN_TROCA_MS: int = 350
 ## Camera orbital com mouse enquanto dirige.
@@ -61,6 +68,10 @@ const TECLAS_CARRO: Dictionary = {
 var _velocidade_atual: float = 0.0
 ## 1.0 = pista seca. O clima.gd diminui na chuva e na neve.
 var aderencia: float = 1.0
+var fora_da_pista: bool = false
+var _gerador: Node
+var _tremor: float = 0.0
+var _espera_batida: float = 0.0
 var _transform_visual: Transform3D
 var _aceleracao_sentida: Vector2 = Vector2.ZERO
 var _direcao_atual: float = 0.0
@@ -104,6 +115,7 @@ func _ready() -> void:
 	# da inicializacao.
 	if _e_malha_instanciada_do_carro():
 		return
+	floor_snap_length = 0.4   # nao decola em emendas e lombadas
 	_remover_meshes_de_outros_modelos()
 	_adicionar_rodas_novas()
 	_registrar_acoes_carro()
@@ -383,6 +395,8 @@ func _physics_process(delta: float) -> void:
 	var v: float = plano.dot(frente)
 	var derrapagem: float = plano.dot(lado)
 	var v_antes: float = v
+	fora_da_pista = _esta_na_terra()
+	var piso: float = aderencia * (ADERENCIA_TERRA if fora_da_pista else 1.0)
 
 	var acelerando: bool = Input.is_action_pressed("carro_acelerar")
 	var re: bool = Input.is_action_pressed("carro_re")
@@ -392,12 +406,12 @@ func _physics_process(delta: float) -> void:
 	# W acelera (ou freia a re). S freia e, parado, engata a re.
 	if acelerando:
 		if v < -0.3:
-			v = move_toward(v, 0.0, FREIO * aderencia * delta)
+			v = move_toward(v, 0.0, FREIO * piso * delta)
 		else:
-			v += forca_motor * minf(aderencia + 0.2, 1.0) * delta
+			v += forca_motor * minf(piso + 0.2, 1.0) * delta
 	elif re:
 		if v > 0.3:
-			v = move_toward(v, 0.0, FREIO * aderencia * delta)
+			v = move_toward(v, 0.0, FREIO * piso * delta)
 		else:
 			v = maxf(v - ARRANQUE * 0.6 * delta, VELOCIDADE_RE)
 
@@ -405,18 +419,22 @@ func _physics_process(delta: float) -> void:
 	var resistencia: float = ARRASTO_AR * v * v + ATRITO_RODAGEM
 	if not acelerando and not re:
 		resistencia += FREIO_MOTOR
+	if fora_da_pista:
+		resistencia += ATRITO_TERRA * clampf(absf(v) / 10.0, 0.0, 1.0)
 	if freio_mao:
-		resistencia += FREIO_DE_MAO * aderencia
+		resistencia += FREIO_DE_MAO * piso
 	v = move_toward(v, 0.0, resistencia * delta)
 	v = minf(v, VELOCIDADE_MAXIMA)
 
 	# Volante: leva um tempo para virar e vira menos em alta velocidade.
 	var entrada: float = Input.get_axis("carro_direita", "carro_esquerda")
 	var limite: float = ANGULO_MAXIMO_GRAUS / (1.0 + absf(v) / 14.0)
-	_direcao_atual = move_toward(_direcao_atual, entrada * limite, RAPIDEZ_VOLANTE_GRAUS * delta)
+	# solta o volante e ele volta mais depressa do que virou
+	var rapidez_volante: float = RAPIDEZ_VOLANTE_GRAUS * (1.8 if is_zero_approx(entrada) else 1.0)
+	_direcao_atual = move_toward(_direcao_atual, entrada * limite, rapidez_volante * delta)
 
 	# Curva: o pneu so segura ate certo ponto (acima disso o carro sai de frente).
-	var segura: float = ADERENCIA_PNEUS * aderencia
+	var segura: float = ADERENCIA_PNEUS * piso
 	if absf(v) > 0.1:
 		var giro: float = v * tan(deg_to_rad(_direcao_atual)) / ENTRE_EIXOS
 		var giro_maximo: float = segura / maxf(absf(v), 1.0)
@@ -434,7 +452,9 @@ func _physics_process(delta: float) -> void:
 
 	velocity.x = frente.x * v + lado.x * derrapagem
 	velocity.z = frente.z * v + lado.z * derrapagem
+	var antes_de_bater: Vector3 = velocity
 	move_and_slide()
+	_tratar_batidas(antes_de_bater, delta)
 	# Relendo depois da colisao: bater em algo faz o carro perder velocidade.
 	_velocidade_atual = velocity.dot(-global_basis.z)
 
@@ -444,6 +464,51 @@ func _physics_process(delta: float) -> void:
 	_atualizar_suspensao(delta)
 	_atualizar_camera(delta)
 	_atualizar_rodas(delta)
+
+
+## So o asfalto da estrada principal conta; dentro da cidade tudo e calcado.
+func _esta_na_terra() -> bool:
+	if _gerador == null or not is_instance_valid(_gerador):
+		_gerador = get_parent().get_node_or_null("GeradorMundo")
+		if _gerador == null:
+			return false
+	var z: float = global_position.z
+	if _gerador._cidade.eh_cidade(int(floor(z / 40.0))):
+		return false
+	return absf(global_position.x - _gerador._x_estrada(z)) > MEIA_PISTA
+
+
+## Batida de verdade: o carro quica um pouco, gira conforme o canto que
+## bateu e a carroceria sacode. Raspar de leve so faz deslizar.
+func _tratar_batidas(antes: Vector3, delta: float) -> void:
+	_espera_batida -= delta
+	for i: int in range(get_slide_collision_count()):
+		var batida: KinematicCollision3D = get_slide_collision(i)
+		var normal: Vector3 = batida.get_normal()
+		if absf(normal.y) > 0.5:
+			continue
+		normal.y = 0.0
+		normal = normal.normalized()
+		var forca: float = -antes.dot(normal)
+		if forca < BATIDA_MINIMA or _espera_batida > 0.0:
+			continue
+		var onde: Vector3 = batida.get_position() - global_position
+		onde.y = 0.0
+		empurrar(normal * forca * QUIQUE, onde)
+		return
+
+
+## Pancada vinda de fora (parede, outro carro, bicho). "impulso" e a mudanca
+## de velocidade em m/s; "onde" e o ponto atingido em relacao ao carro.
+func empurrar(impulso: Vector3, onde: Vector3 = Vector3.ZERO) -> void:
+	velocity += Vector3(impulso.x, 0.0, impulso.z)
+	_velocidade_atual = velocity.dot(-global_basis.z)
+	var forca: float = impulso.length()
+	rotation.y += clampf(onde.cross(impulso).y * 0.012, -0.16, 0.16)
+	_arfagem_vel += clampf(impulso.dot(-global_basis.z) * 0.09, -1.2, 1.2)
+	_rolagem_vel += clampf(impulso.dot(global_basis.x) * 0.09, -1.0, 1.0)
+	_tremor = minf(_tremor + forca * 0.02, 0.18)
+	_espera_batida = 0.35
 
 
 ## Suspensao de mola e amortecedor: afunda na freada, inclina na curva
@@ -462,6 +527,10 @@ func _atualizar_suspensao(delta: float) -> void:
 		if _distancia_quebra_molas > 0.6 + ENTRE_EIXOS + LARGURA_QUEBRA_MOLAS:
 			_distancia_quebra_molas = -1.0
 
+	if fora_da_pista:  # trepida na terra
+		var forca_terra: float = clampf(absf(_velocidade_atual) / 25.0, 0.0, 1.0) * 0.018
+		frente += randf_range(-forca_terra, forca_terra)
+		tras += randf_range(-forca_terra, forca_terra)
 	var estrada := Vector2((frente + tras) * 0.5, atan((frente - tras) / ENTRE_EIXOS))
 	var estrada_vel: Vector2 = (estrada - _estrada_antes) / delta
 	_estrada_antes = estrada
@@ -516,6 +585,9 @@ func _atualizar_camera(delta: float) -> void:
 	if _camera_carro != null:
 		var rapidez: float = clampf(absf(_velocidade_atual) / VELOCIDADE_MAXIMA, 0.0, 1.0)
 		_camera_carro.fov = lerpf(_camera_carro.fov, 75.0 + 14.0 * rapidez, minf(4.0 * delta, 1.0))
+		_tremor = move_toward(_tremor, 0.0, 0.6 * delta)
+		_camera_carro.h_offset = randf_range(-_tremor, _tremor)
+		_camera_carro.v_offset = randf_range(-_tremor, _tremor)
 
 
 ## Chamada pela Area3D do quebra-molas: as rodas sobem e a mola reage.
@@ -574,6 +646,10 @@ func sair_do_carro() -> void:
 	_direcao_atual = 0.0
 	_atualizar_rodas(0.0)
 	velocity = Vector3.ZERO
+	_tremor = 0.0
+	if _camera_carro != null:
+		_camera_carro.h_offset = 0.0
+		_camera_carro.v_offset = 0.0
 	_distancia_quebra_molas = -1.0
 	_altura = 0.0
 	_altura_vel = 0.0

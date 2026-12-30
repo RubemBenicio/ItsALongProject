@@ -1,6 +1,7 @@
 extends "res://scripts/aventuras/modulo.gd"
 ## Pedagio, blitz e bichos na pista.
 
+const Colisao = preload("res://scripts/colisao.gd")
 const PEDAGIO_CADA: float = 5000.0
 const PEDAGIO_1: float = 1200.0
 const PEDAGIO: int = 5
@@ -43,6 +44,7 @@ func passo(delta: float) -> void:
 	var andou: bool = z - _antes_z > 0.0 and z - _antes_z < 5.0
 	_passo_pedagio(z, andou)
 	_passo_blitz(z, andou)
+	_soltar_cones()
 	_passo_bicho(z, delta)
 	_antes_z = z
 
@@ -76,6 +78,8 @@ func _montar_pedagio(z: float) -> Node3D:
 	base.caixa(no, Color(0.85, 0.8, 0.7), Vector3(-7.6, 1.2, 0), Vector3(1.8, 2.4, 2.0))
 	base.placa(no, "PEDÁGIO  R$ %d\nreduza a 40" % PEDAGIO, Vector3(0, 6.2, 0))
 	base.npc(no, "Vendedor", "São cinco reais, amigo.", Vector3(-6.7, 0.1, 0), PI * 0.5)
+	base.juntar(no)
+	Colisao.solido(no)
 	return no
 
 
@@ -99,18 +103,49 @@ func _montar_blitz(z: float) -> Node3D:
 	no.rotation.y = base.giro_estrada(z)
 	add_child(no)
 	for i: int in range(5):
-		var cone := MeshInstance3D.new()
-		var malha := CylinderMesh.new()
-		malha.top_radius = 0.04
-		malha.bottom_radius = 0.22
-		malha.height = 0.7
-		cone.mesh = malha
-		cone.material_override = base.tinta(Color(1.0, 0.45, 0.05))
-		cone.position = Vector3(-5.2 + i * 0.3, 0.45, -8.0 + i * 2.0)
-		no.add_child(cone)
+		no.add_child(_cone(Vector3(-5.2 + i * 0.3, 0.4, -8.0 + i * 2.0)))
 	base.placa(no, "BLITZ\npare no policial", Vector3(-7.4, 2.8, -10.0), Color(1.0, 0.4, 0.3))
 	base.npc(no, "Policial", "Boa tarde. Documento do veículo.", Vector3(-5.9, 0.1, 0), PI * 0.5)
+	base.juntar(no)
 	return no
+
+
+func _soltar_cones() -> void:
+	if not is_instance_valid(_blitz):
+		return
+	var eu: Vector3 = base.eu()
+	for filho: Node in _blitz.get_children():
+		var cone := filho as RigidBody3D
+		if cone != null and cone.freeze and cone.global_position.distance_to(eu) < 30.0:
+			cone.freeze = false
+
+
+## Cone solto: o carro e o jogador passam por cima e ele sai voando. Fica na
+## camada 2, que ninguem mais enxerga, por isso nao trava o carro.
+func _cone(pos: Vector3) -> RigidBody3D:
+	var corpo := RigidBody3D.new()
+	corpo.position = pos
+	corpo.mass = 2.0
+	corpo.collision_layer = 2
+	corpo.collision_mask = 3
+	# parado ate alguem chegar perto: longe o chao ainda nem foi criado
+	corpo.freeze = true
+	var malha := CylinderMesh.new()
+	malha.top_radius = 0.04
+	malha.bottom_radius = 0.22
+	malha.height = 0.7
+	var peca := MeshInstance3D.new()
+	peca.mesh = malha
+	peca.material_override = base.tinta(Color(1.0, 0.45, 0.05))
+	peca.visibility_range_end = 120.0
+	corpo.add_child(peca)
+	var forma := CylinderShape3D.new()
+	forma.radius = 0.18
+	forma.height = 0.7
+	var colisao := CollisionShape3D.new()
+	colisao.shape = forma
+	corpo.add_child(colisao)
+	return corpo
 
 
 func oferta() -> Dictionary:
@@ -152,7 +187,8 @@ func _passo_bicho(z: float, delta: float) -> void:
 	ate.y = 0.0
 	if not _bicho_bateu and base.dirigindo() and ate.length() < 2.0 and base.kmh() > 8.0:
 		_bicho_bateu = true
-		base.carro.velocity *= 0.2
+		var para_tras: Vector3 = -base.carro.velocity * 0.7
+		base.carro.call("empurrar", para_tras, ate)
 		base.som("cacapa")
 		base.avisar("Cuidado com o bicho! Buzine (F) para ele sair.")
 		get_tree().call_group("carga", "sacudir", 35.0)
@@ -177,4 +213,6 @@ func _montar_bicho(jegue: bool) -> Node3D:
 	if not jegue:  # manchas
 		base.caixa(no, escuro, Vector3(0.0, 1.12, -0.2) * k, Vector3(0.62, 0.3, 0.5) * k)
 	base.caixa(no, escuro, Vector3(0, 0.95 * k, -0.74 * k), Vector3(0.08, 0.6, 0.08))
+	base.juntar(no)
+	base.corpo_movel(no, Vector3(0.7, 1.2, 1.6))
 	return no

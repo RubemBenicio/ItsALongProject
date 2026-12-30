@@ -1,6 +1,7 @@
 extends RefCounted
 ## Casas de sitio na beira da estrada, com reboco, telha e caixa d'agua.
 
+const Colisao = preload("res://scripts/colisao.gd")
 const Montar = preload("res://scripts/montar.gd")
 const Texturas = preload("res://scripts/texturas.gd")
 const Festa = preload("res://scripts/aventuras/festa_area.gd")
@@ -49,6 +50,8 @@ static func criar(g: Node3D, chunk: Node3D, i: int) -> void:
 	peca.mesh = _malha(posmod(i, PAREDES.size()))
 	peca.visibility_range_end = 150.0
 	casa.add_child(peca)
+	for z: float in [-3.4, -1.1, 1.1, 3.4]:  # colunas da varanda
+		Colisao.coluna(casa, Vector3(4.25, 0.0, z), 0.18, 2.6)
 
 
 static func _malha(cor: int) -> ArrayMesh:

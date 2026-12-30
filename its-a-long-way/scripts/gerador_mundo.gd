@@ -14,6 +14,7 @@ extends Node3D
 ## - Nada de transparencia, luzes extras, sombras em vegetacao distante ou
 ##   texturas: o custo fica em poucos draw calls e poucos triangulos.
 
+const Colisao = preload("res://scripts/colisao.gd")
 const TAMANHO_CHUNK: float = 40.0
 const LARGURA_CHAO: float = 300.0
 const LARGURA_ESTRADA: float = 8.0
@@ -905,6 +906,10 @@ func _criar_posto_combustivel(chunk: Node3D, z_centro: float) -> void:
 			Vector3(0.06, 1.6, 3.0),
 			alcance, false
 		)
+	for x_pilar: float in [-5.6, 2.2]:
+		for z_pilar: float in [-4.7, 4.7]:
+			Colisao.coluna(posto, Vector3(x_pilar, 0.0, z_pilar), 0.45, 5.0)
+	Colisao.coluna(posto, Vector3(x_placa, 0.0, z_placa), 0.3, 5.0)
 	_agrupar_posto(posto)
 
 
@@ -1121,11 +1126,40 @@ func _posicao_decoracao(rng: RandomNumberGenerator, z_base: float, afastamento_m
 	)
 
 
+## Vegetacao e pedras distantes tambem param o carro. So as que da para
+## alcancar (perto da estrada); o resto e paisagem.
+const ALCANCE_COLISAO: float = 45.0
+var _formas_lote: Dictionary = {}
+
+
+func _colidir_lote(pai: Node3D, nome: String, transformacoes: Array[Transform3D]) -> void:
+	var raio: float = 0.0
+	if nome.begins_with("Pedras") or nome.begins_with("pedra"):
+		raio = 0.6
+	elif nome == "CactosMM":
+		raio = 0.35
+	elif "Tronco" in nome or nome.begins_with("folhosa") or nome.begins_with("selva") or nome.begins_with("pinheiro"):
+		raio = 0.3
+	else:
+		return
+	if not _formas_lote.has(raio):
+		var forma := CylinderShape3D.new()
+		forma.radius = raio
+		forma.height = 2.0
+		_formas_lote[raio] = forma
+	var pontos: Array[Vector3] = []
+	for t: Transform3D in transformacoes:
+		if _distancia_estrada(t.origin.x, t.origin.z) < ALCANCE_COLISAO:
+			pontos.append(t.origin)
+	Colisao.lote(pai, pontos, _formas_lote[raio])
+
+
 ## Cria um MultiMeshInstance3D com transformacoes em espaco de mundo (relativas
 ## ao centro do chunk). Cores opcionais variam cada instancia sem trocar material.
 func _criar_multimesh(pai: Node3D, nome: String, malha: Mesh, material: Material, transformacoes: Array[Transform3D], centro_chunk: Vector3, alcance_visibilidade: float, cores: Array = [], projeta_sombra: bool = false) -> void:
 	if transformacoes.is_empty():
 		return
+	_colidir_lote(pai, nome, transformacoes)
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = malha
