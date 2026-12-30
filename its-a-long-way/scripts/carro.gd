@@ -68,6 +68,29 @@ const TECLAS_CARRO: Dictionary = {
 }
 
 var _velocidade_atual: float = 0.0
+## Ficha de cada carro, achada pelo nome do arquivo (o HB20 e o padrao).
+## arranque e maxima em m/s2 e m/s; aderencia 1.0 = HB20; traseira = tracao atras.
+const FICHAS: Dictionary = {
+	"uno": {"arranque": 3.2, "maxima": 42.0, "aderencia": 0.95, "freio": 8.0},
+	"celta": {"arranque": 3.4, "maxima": 44.0, "aderencia": 0.97, "freio": 8.0},
+	"corcel": {"arranque": 3.0, "maxima": 40.0, "aderencia": 0.9, "freio": 7.2, "traseira": false},
+	"escort": {"arranque": 3.5, "maxima": 45.0, "aderencia": 0.95, "freio": 8.0},
+	"fusca": {"arranque": 2.8, "maxima": 35.0, "aderencia": 0.85, "freio": 7.0, "traseira": true},
+	"kombi": {"arranque": 2.5, "maxima": 33.0, "aderencia": 0.82, "freio": 6.8, "traseira": true},
+	"saveiro": {"arranque": 3.4, "maxima": 43.0, "aderencia": 0.92, "freio": 8.0},
+	"bmw": {"arranque": 5.6, "maxima": 62.0, "aderencia": 1.15, "freio": 10.0, "traseira": true},
+	"mclaren": {"arranque": 7.0, "maxima": 72.0, "aderencia": 1.32, "freio": 11.5, "traseira": true},
+	"r34": {"arranque": 5.8, "maxima": 64.0, "aderencia": 1.2, "freio": 10.0, "traseira": true},
+}
+const FICHA_PADRAO: Dictionary = {"arranque": ARRANQUE, "maxima": VELOCIDADE_MAXIMA, "aderencia": 1.0, "freio": FREIO, "traseira": false}
+var _ficha: Dictionary = FICHA_PADRAO
+var _ficha_de: String = ""
+var _solto: float = 0.0         # 0 = traseira presa, 1 = derrapando
+var _giro: float = 0.0          # rad/s, com um pouco de inercia
+var _carga_frente: float = 0.5  # peso no eixo da frente (freando vai para frente)
+## A oficina.gd liga quando o pneu fura.
+var pneu_furado: bool = false
+var lado_furado: float = 1.0
 ## 1.0 = pista seca. O clima.gd diminui na chuva e na neve.
 var aderencia: float = 1.0
 var fora_da_pista: bool = false
@@ -403,19 +426,22 @@ func _physics_process(delta: float) -> void:
 	var acelerando: bool = Input.is_action_pressed("carro_acelerar")
 	var re: bool = Input.is_action_pressed("carro_re")
 	var freio_mao: bool = Input.is_action_pressed("carro_freio")
-	var forca_motor: float = minf(ARRANQUE, POTENCIA_POR_KG / maxf(absf(v), 1.0))
+	_ler_ficha()
+	var arranque: float = _ficha.arranque
+	var freio: float = _ficha.freio
+	var forca_motor: float = minf(arranque, POTENCIA_POR_KG * arranque / ARRANQUE / maxf(absf(v), 1.0))
 
 	# W acelera (ou freia a re). S freia e, parado, engata a re.
 	if acelerando:
 		if v < -0.3:
-			v = move_toward(v, 0.0, FREIO * piso * delta)
+			v = move_toward(v, 0.0, freio * piso * delta)
 		else:
 			v += forca_motor * minf(piso + 0.2, 1.0) * delta
 	elif re:
 		if v > 0.3:
-			v = move_toward(v, 0.0, FREIO * piso * delta)
+			v = move_toward(v, 0.0, freio * piso * delta)
 		else:
-			v = maxf(v - ARRANQUE * 0.6 * delta, VELOCIDADE_RE)
+			v = maxf(v - arranque * 0.6 * delta, VELOCIDADE_RE)
 
 	# Resistencias: ar, rodagem e freio motor.
 	var resistencia: float = ARRASTO_AR * v * v + ATRITO_RODAGEM
@@ -426,38 +452,55 @@ func _physics_process(delta: float) -> void:
 	if freio_mao:
 		resistencia += FREIO_DE_MAO * piso
 	v = move_toward(v, 0.0, resistencia * delta)
-	v = minf(v, VELOCIDADE_MAXIMA)
+	v = minf(v, float(_ficha.maxima))
 
 	# Volante: leva um tempo para virar e vira menos em alta velocidade.
 	var entrada: float = Input.get_axis("carro_direita", "carro_esquerda")
 	var limite: float = ANGULO_MAXIMO_GRAUS / (1.0 + absf(v) / 14.0)
-	# solta o volante e ele volta mais depressa do que virou
+	# solta o volante e ele volta mais depressa; correndo, tudo fica mais suave
 	var rapidez_volante: float = RAPIDEZ_VOLANTE_GRAUS * (1.8 if is_zero_approx(entrada) else 1.0)
+	rapidez_volante /= 1.0 + absf(v) / 45.0
 	_direcao_atual = move_toward(_direcao_atual, entrada * limite, rapidez_volante * delta)
 
-	# Curva: o pneu so segura ate certo ponto (acima disso o carro sai de frente).
-	var segura: float = ADERENCIA_PNEUS * piso
-	var rotacao: float = 0.0  # rad/s
-	if absf(v) > 0.1:
-		var giro: float = v * tan(deg_to_rad(_direcao_atual)) / ENTRE_EIXOS
-		var giro_maximo: float = segura / maxf(absf(v), 1.0)
-		if freio_mao:
-			giro_maximo *= 1.8
-		rotacao = clampf(giro, -giro_maximo, giro_maximo)
-		rotation.y += rotacao * delta
+	# Transferencia de peso: freando, a frente ganha aderencia e a traseira perde.
+	_carga_frente = lerpf(_carga_frente, clampf(0.5 - _aceleracao_sentida.x * 0.015, 0.38, 0.63), 1.0 - exp(-8.0 * delta))
+	var grip: float = piso * float(_ficha.aderencia)
+	var segura_frente: float = ADERENCIA_PNEUS * grip * sqrt(_carga_frente * 2.0) * (0.65 if pneu_furado else 0.95)
+	var segura_tras: float = ADERENCIA_PNEUS * grip * sqrt((1.0 - _carga_frente) * 2.0)
 
-	# Modelo pelas rodas: o eixo de tras nao anda de lado, entao o carro gira
-	# em torno dele (o centro anda um pouco para dentro da curva) e a velocidade
-	# acompanha para onde os pneus apontam. Com o freio de mao a traseira solta.
+	var rotacao: float = 0.0  # rad/s
+	var quer_soltar: float = 0.0
+	if absf(v) > 0.1:
+		var pedido: float = v * tan(deg_to_rad(_direcao_atual)) / ENTRE_EIXOS
+		var limite_frente: float = segura_frente / maxf(absf(v), 1.0)
+		# perto do limite o carro vai "saindo de frente" aos poucos
+		rotacao = _saturar(pedido, limite_frente)
+		if freio_mao and absf(v) > 4.0:
+			rotacao = clampf(pedido, -limite_frente * 1.7, limite_frente * 1.7)
+			quer_soltar = 1.0
+		else:
+			quer_soltar = clampf((absf(v * rotacao) - segura_tras * 0.92) / (segura_tras * 0.25), 0.0, 0.7)
+			if _ficha.get("traseira", false) and acelerando and absf(_direcao_atual) > 9.0 and absf(v) > 3.0 and absf(v) < 18.0:
+				quer_soltar = maxf(quer_soltar, 0.4)
+			rotacao *= 1.0 + 0.2 * _solto
+		if pneu_furado:
+			rotacao += lado_furado * 0.012 * absf(v)  # o carro puxa para um lado
+	_solto = move_toward(_solto, quer_soltar, (5.0 if quer_soltar > _solto else 1.6) * delta)
+	_giro = lerpf(_giro, rotacao, 1.0 - exp(-14.0 * delta)) if absf(v) > 0.1 else 0.0
+	rotation.y += _giro * delta
+
+	# Modelo pelas rodas: preso, o eixo de tras nao anda de lado; solto, a
+	# velocidade mantem a direcao antiga e o carro desliza.
 	var novo_plano: Vector3 = frente * v + lado * derrapagem
 	frente = -global_basis.z
 	lado = global_basis.x
-	if freio_mao:
-		v = novo_plano.dot(frente)
-		derrapagem = move_toward(novo_plano.dot(lado), 0.0, segura * 0.35 * delta)
-	else:
-		var alvo_lateral: float = -rotacao * ENTRE_EIXOS * 0.5
-		derrapagem = move_toward(derrapagem, alvo_lateral, ADERENCIA_LATERAL * piso * delta)
+	v = lerpf(v, novo_plano.dot(frente), _solto)
+	derrapagem = lerpf(derrapagem, novo_plano.dot(lado), _solto)
+	var alvo_lateral: float = -_giro * ENTRE_EIXOS * 0.5 * (1.0 - _solto)
+	var pega: float = lerpf(ADERENCIA_LATERAL * float(_ficha.aderencia), 4.5, _solto) * piso
+	derrapagem = move_toward(derrapagem, alvo_lateral, pega * delta)
+	var escorrega_max: float = maxf(absf(v), 3.0) * 0.7
+	derrapagem = clampf(derrapagem, -escorrega_max, escorrega_max)
 
 	velocity.x = frente.x * v + lado.x * derrapagem
 	velocity.z = frente.z * v + lado.z * derrapagem
@@ -473,6 +516,26 @@ func _physics_process(delta: float) -> void:
 	_atualizar_suspensao(delta)
 	_atualizar_camera(delta)
 	_atualizar_rodas(delta)
+
+
+## Linear ate 70% do limite; depois arredonda (perda de tracao suave).
+func _saturar(valor: float, limite: float) -> float:
+	var a: float = absf(valor) / maxf(limite, 0.001)
+	if a <= 0.7:
+		return valor
+	return signf(valor) * limite * (0.7 + 0.3 * tanh((a - 0.7) / 0.3))
+
+
+## Troca a ficha quando o seletor troca o modelo do carro.
+func _ler_ficha() -> void:
+	var modelo: String = String(get_meta("modelo", "")).get_file().to_lower()
+	if modelo == _ficha_de:
+		return
+	_ficha_de = modelo
+	_ficha = FICHA_PADRAO
+	for chave: String in FICHAS:
+		if modelo.contains(chave):
+			_ficha = FICHAS[chave]
 
 
 ## So o asfalto da estrada principal conta; dentro da cidade tudo e calcado.
@@ -653,6 +716,8 @@ func sair_do_carro() -> void:
 	set_meta("_momento_saida_ms", Time.get_ticks_msec())
 	_velocidade_atual = 0.0
 	_direcao_atual = 0.0
+	_giro = 0.0
+	_solto = 0.0
 	_atualizar_rodas(0.0)
 	velocity = Vector3.ZERO
 	_tremor = 0.0

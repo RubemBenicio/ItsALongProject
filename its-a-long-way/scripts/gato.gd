@@ -21,12 +21,20 @@ static var _procurou: bool = false
 static func cena_do_gato() -> PackedScene:
 	if not _procurou:
 		_procurou = true
-		# o gato sem lacos primeiro
-		for nome: String in ["naked_NUB.fbx", "pink_nub.fbx"]:
-			var caminho: String = PASTA.path_join(nome)
-			if ResourceLoader.exists(caminho):
-				_cena = load(caminho) as PackedScene
+		# aceita qualquer .fbx/.glb da pasta; o "naked" (sem lacos) vem primeiro
+		var nomes: Array = []
+		if DirAccess.dir_exists_absolute(PASTA):
+			for nome: String in ResourceLoader.list_directory(PASTA):
+				if nome.get_extension().to_lower() in ["fbx", "glb", "gltf"]:
+					nomes.append(nome)
+		nomes.sort_custom(func(a: String, b: String) -> bool: return a.to_lower().contains("naked") and not b.to_lower().contains("naked"))
+		for nome: String in nomes:
+			_cena = load(PASTA.path_join(nome)) as PackedScene
+			if _cena != null:
+				print("Gato NUB: usando ", nome)
 				break
+		if _cena == null:
+			print("Gato NUB: nenhum modelo em ", PASTA, " - usando o gato simples.")
 	return _cena
 
 
@@ -35,6 +43,8 @@ func _ready() -> void:
 	var cena: PackedScene = cena_do_gato()
 	_modelo = cena.instantiate() as Node3D if cena != null else _gato_simples()
 	add_child(_modelo)
+	if cena != null:
+		_ajustar_tamanho()
 	for a: AnimationPlayer in _modelo.find_children("*", "AnimationPlayer", true, false):
 		a.active = false
 	var achados: Array[Node] = _modelo.find_children("*", "Skeleton3D", true, false)
@@ -51,8 +61,24 @@ func _ready() -> void:
 	_rosto()
 
 
+## Se o arquivo vier gigante ou minusculo, deixa com 1,5 m.
+func _ajustar_tamanho() -> void:
+	var total := AABB()
+	var tem: bool = false
+	var para_gato: Transform3D = global_transform.affine_inverse()
+	for m: MeshInstance3D in _modelo.find_children("*", "MeshInstance3D", true, false):
+		var caixa: AABB = (para_gato * m.global_transform) * m.get_aabb()
+		total = total.merge(caixa) if tem else caixa
+		tem = true
+	if tem and (total.size.y < 0.8 or total.size.y > 2.6):
+		_modelo.scale *= 1.5 / maxf(total.size.y, 0.001)
+		print("Gato NUB: tamanho corrigido (altura era %.2f m)" % total.size.y)
+
+
 ## O arquivo vem sem a textura do rosto: olhos, nariz e boca presos a cabeca.
 func _rosto() -> void:
+	if _esq.find_bone("Head") < 0:
+		return
 	var cabeca := BoneAttachment3D.new()
 	_esq.add_child(cabeca)
 	cabeca.bone_name = "Head"

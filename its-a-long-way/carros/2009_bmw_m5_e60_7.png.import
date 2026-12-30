@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://wulcup4jykh8"
-path.s3tc="res://.godot/imported/2009_bmw_m5_e60_7.png-04eec62d49e0d8ee5814666fca513cf1.s3tc.ctex"
+uid="uid://fd7bktfsjkf2"
+path.s3tc="res://.godot/imported/2009_bmw_m5_e60_7.png-369b60cc9cc27ec06f0d9a03414fe904.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -14,8 +14,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://carros/2009_bmw_m5_e60_7.png"
-dest_files=["res://.godot/imported/2009_bmw_m5_e60_7.png-04eec62d49e0d8ee5814666fca513cf1.s3tc.ctex"]
+source_file="res://balada/carros/2009_bmw_m5_e60_7.png"
+dest_files=["res://.godot/imported/2009_bmw_m5_e60_7.png-369b60cc9cc27ec06f0d9a03414fe904.s3tc.ctex"]
 
 [params]
 

@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mp10tjmhfkat"
-path.s3tc="res://.godot/imported/2023_mitsubishi_mirage_xls_1_4.jpg-e8774df9e7c164b102d5cb14fb0c4661.s3tc.ctex"
+uid="uid://br5wygffw3ol4"
+path.s3tc="res://.godot/imported/2023_mitsubishi_mirage_xls_1_4.jpg-7bf746d687c6ef4b781534c3ee13f3a2.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "539697bad9d94a7dfae7d67beff68fe1"
+"md5": "97e48585216c0377178cf08c1f183a9a"
 }
 
 [deps]
 
-source_file="res://carros/2023_mitsubishi_mirage_xls_1_4.jpg"
-dest_files=["res://.godot/imported/2023_mitsubishi_mirage_xls_1_4.jpg-e8774df9e7c164b102d5cb14fb0c4661.s3tc.ctex"]
+source_file="res://balada/carros/2023_mitsubishi_mirage_xls_1_4.jpg"
+dest_files=["res://.godot/imported/2023_mitsubishi_mirage_xls_1_4.jpg-7bf746d687c6ef4b781534c3ee13f3a2.s3tc.ctex"]
 
 [params]
 
@@ -33,7 +33,7 @@ mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
 roughness/mode=1
-roughness/src_normal="res://carros/2023_mitsubishi_mirage_xls_1_4.jpg"
+roughness/src_normal="res://balada/carros/2023_mitsubishi_mirage_xls_1_4.jpg"
 process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
@@ -43,5 +43,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=1024
+process/size_limit=0
 detect_3d/compress_to=0

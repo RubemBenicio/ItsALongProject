@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c0jiga8acjd42"
-path.s3tc="res://.godot/imported/ac_-_mclaren_p1_free_20.png-3d6b89d65d1db7dea6e42c8b56b22de4.s3tc.ctex"
+uid="uid://bfp52llye45m7"
+path.s3tc="res://.godot/imported/ac_-_mclaren_p1_free_20.png-0b7d48721c0544c6d09814611e114ff9.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -14,8 +14,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://carros/ac_-_mclaren_p1_free_20.png"
-dest_files=["res://.godot/imported/ac_-_mclaren_p1_free_20.png-3d6b89d65d1db7dea6e42c8b56b22de4.s3tc.ctex"]
+source_file="res://balada/carros/ac_-_mclaren_p1_free_20.png"
+dest_files=["res://.godot/imported/ac_-_mclaren_p1_free_20.png-0b7d48721c0544c6d09814611e114ff9.s3tc.ctex"]
 
 [params]
 
@@ -33,7 +33,7 @@ mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
 roughness/mode=1
-roughness/src_normal="res://carros/ac_-_mclaren_p1_free_20.png"
+roughness/src_normal="res://balada/carros/ac_-_mclaren_p1_free_20.png"
 process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2

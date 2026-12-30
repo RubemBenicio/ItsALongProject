@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ytwn13mcwn1n"
-path.s3tc="res://.godot/imported/2023_mitsubishi_mirage_xls_1_2.png-9b4691481bf7987e5439d508f107c279.s3tc.ctex"
+uid="uid://fp3egg1f21i3"
+path.s3tc="res://.godot/imported/2023_mitsubishi_mirage_xls_1_2.png-c1f34de389f9bcc9e35e1ae0598f871c.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -14,8 +14,8 @@ generator_parameters={
 
 [deps]
 
-source_file="res://carros/2023_mitsubishi_mirage_xls_1_2.png"
-dest_files=["res://.godot/imported/2023_mitsubishi_mirage_xls_1_2.png-9b4691481bf7987e5439d508f107c279.s3tc.ctex"]
+source_file="res://balada/carros/2023_mitsubishi_mirage_xls_1_2.png"
+dest_files=["res://.godot/imported/2023_mitsubishi_mirage_xls_1_2.png-c1f34de389f9bcc9e35e1ae0598f871c.s3tc.ctex"]
 
 [params]
 

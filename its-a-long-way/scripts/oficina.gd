@@ -129,7 +129,9 @@ func _consertar() -> void:
 	_falta = randf_range(FURA_DE, FURA_ATE)
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
+	if viagem != null and viagem._carro != null:
+		viagem._carro.set("pneu_furado", furado and viagem._ativo)  # o carro.gd puxa e perde aderencia
 	if not furado or viagem == null or not viagem._ativo:
 		return
 	var carro: CharacterBody3D = viagem._carro
@@ -138,8 +140,6 @@ func _physics_process(delta: float) -> void:
 		plano = plano.limit_length(VEL_FURADO)
 		carro.velocity.x = plano.x
 		carro.velocity.z = plano.y
-	if carro.get("_dirigindo") == true:
-		carro.rotate_y(0.012 * plano.length() * delta)  # o carro puxa para um lado
 
 
 ## Poe a borracharia nos postos que acabaram de nascer.

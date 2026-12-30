@@ -125,6 +125,10 @@ func gastar(valor: int) -> bool:
 	return true
 
 
+func ganhar(valor: int) -> void:
+	dinheiro += valor
+
+
 func tanque_cheio() -> bool:
 	return viagem != null and viagem.tanque > 0.99
 

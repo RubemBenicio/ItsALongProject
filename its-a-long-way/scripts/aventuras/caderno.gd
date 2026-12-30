@@ -44,6 +44,8 @@ var _painel: PanelContainer
 var _camada := CanvasLayer.new()
 var _enfeites := Node3D.new()
 var _texto_frase: Label3D
+var _assinatura: String = ""   # muda quando o carro muda
+var _traseira := Vector3.ZERO  # onde a frase encosta na lataria
 var _luz := OmniLight3D.new()
 var _bagagem := Node3D.new()
 var _medida := AABB()
@@ -128,7 +130,7 @@ func _medir() -> AABB:
 	var para_carro: Transform3D = base.carro.global_transform.affine_inverse()
 	for no: Node in base.carro.find_children("*", "MeshInstance3D", true, false):
 		var m := no as MeshInstance3D
-		if not m.is_visible_in_tree():
+		if not m.is_visible_in_tree() or m.has_meta("sombra"):  # caixas de sombra nao contam
 			continue
 		var caixa: AABB = (para_carro * m.global_transform) * m.get_aabb()
 		if caixa.size.length() > 9.0:
@@ -136,6 +138,56 @@ func _medir() -> AABB:
 		total = total.merge(caixa) if tem else caixa
 		tem = true
 	return total if tem else AABB(Vector3(-0.85, 0, -2.0), Vector3(1.7, 1.45, 4.0))
+
+
+func _assinar() -> String:
+	var texto: String = String(base.carro.get_meta("modelo", ""))
+	var visual: Node = base.carro.get_node_or_null("VisualCarro")
+	if visual != null:
+		for no: Node in visual.get_children():
+			var peca := no as Node3D
+			if peca != null and peca.visible:
+				texto += "|%s %s" % [peca.name, peca.transform]
+	return texto
+
+
+## Ponto mais atras da lataria, no meio e na altura do porta-malas.
+func _achar_traseira() -> Vector3:
+	var y: float = _medida.position.y + _medida.size.y * 0.44
+	var faixa: float = _medida.size.y * 0.09
+	var meio: float = _medida.size.x * 0.28
+	var fundo: float = -INF
+	var para_carro: Transform3D = base.carro.global_transform.affine_inverse()
+	for no: Node in base.carro.find_children("*", "MeshInstance3D", true, false):
+		var m := no as MeshInstance3D
+		if m.mesh == null or not m.is_visible_in_tree() or m.has_meta("sombra"):
+			continue
+		var t: Transform3D = para_carro * m.global_transform
+		for s: int in range(m.mesh.get_surface_count()):
+			var pontos: PackedVector3Array = m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+			for p: Vector3 in t * pontos:
+				if p.z > fundo and absf(p.y - y) < faixa and absf(p.x) < meio:
+					fundo = p.z
+	if fundo == -INF:
+		fundo = _medida.end.z
+	return Vector3(0.0, y, fundo + 0.025)
+
+
+## Letra proporcional ao carro: ocupa no maximo 60% da largura e 13 cm de altura.
+func _enquadrar_frase(texto: String) -> void:
+	_texto_frase.text = texto
+	_texto_frase.position = _traseira
+	if texto == "":
+		return
+	var fonte: Font = ThemeDB.fallback_font
+	var largura_px: float = fonte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, _texto_frase.font_size).x
+	var alvo: float = _medida.size.x * 0.6
+	_texto_frase.pixel_size = minf(alvo / maxf(largura_px, 1.0), 0.13 / _texto_frase.font_size)
+	_texto_frase.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if _texto_frase.pixel_size * _texto_frase.font_size < 0.075:  # frase longa: duas linhas
+		_texto_frase.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_texto_frase.width = largura_px * 0.6
+		_texto_frase.pixel_size = minf(alvo / (largura_px * 0.6), 0.09 / _texto_frase.font_size)
 
 
 ## Altura do teto do carro atual.
@@ -163,10 +215,13 @@ func _passo_enfeites(delta: float) -> void:
 		base.caixa(_bagagem, Color(0.15, 0.15, 0.17), Vector3(0, 0.02, 0), Vector3(1.2, 0.05, 1.3))
 		base.caixa(_bagagem, Color(0.55, 0.12, 0.1), Vector3(-0.25, 0.2, -0.2), Vector3(0.55, 0.3, 0.7))
 		base.caixa(_bagagem, Color(0.1, 0.3, 0.5), Vector3(0.3, 0.16, 0.25), Vector3(0.45, 0.22, 0.6))
-	_medida = _medir()
+	var assinatura: String = _assinar()
+	if assinatura != _assinatura:  # medir a malha e caro: so quando troca o carro
+		_assinatura = assinatura
+		_medida = _medir()
+		_traseira = _achar_traseira()
 	_pintar()
-	_texto_frase.text = FRASES[_frase]
-	_texto_frase.position = Vector3(0, 0.55, _medida.end.z + 0.04)
+	_enquadrar_frase(FRASES[_frase])
 	_luz.visible = _neon > 0
 	_luz.light_color = NEONS[_neon]
 	_bagagem.visible = _bagageiro

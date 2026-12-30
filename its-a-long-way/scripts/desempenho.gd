@@ -4,6 +4,8 @@ extends Node
 ## chamado Desempenho, deixe-o por ULTIMO e anexe este script.
 
 const ARQUIVO: String = "user://graficos_v3.cfg"
+## Cenario longe troca antes para a malha simples (1.0 = original). Perto fica igual.
+const DETALHE_CENARIO: float = 0.35
 const VEGETACAO_MIUDA: Array[String] = ["capim", "grama", "flor", "arbusto"]
 # [fps, resolucao 3D, sombra (m), alcance, vegetacao miuda,
 #  arvores 3D, chuva/neve, relevo do chao]
@@ -178,6 +180,9 @@ func _aplicar_objeto(id: int) -> void:
 	var objeto := instance_from_id(id) as GeometryInstance3D
 	if objeto == null:
 		return
+	var gerador: Node = get_parent().get_node_or_null("GeradorMundo")
+	if gerador != null and gerador.is_ancestor_of(objeto):
+		objeto.lod_bias = DETALHE_CENARIO
 	# Alcance: guarda o valor original para poder voltar ao "Bonito".
 	if not objeto.has_meta("alcance"):
 		objeto.set_meta("alcance", objeto.visibility_range_end)

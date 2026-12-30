@@ -263,6 +263,7 @@ func _mostrar(caminho: String, novo: Node3D) -> void:
 		_aviso.text = ""
 
 	escolhido = caminho
+	corpo.set_meta("modelo", caminho)  # o carro.gd escolhe a ficha
 	if caminho == "":
 		hb20.visible = true   # as rodas dele sao giradas pelo carro.gd
 		corpo.call("usar_rodas_hb20")

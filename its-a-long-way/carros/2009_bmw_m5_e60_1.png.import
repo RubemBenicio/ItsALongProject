@@ -2,20 +2,20 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bqrrielhrc004"
-path.s3tc="res://.godot/imported/2009_bmw_m5_e60_1.png-c8871b5316381995efe19bcc8ff41e61.s3tc.ctex"
+uid="uid://c7ldi23fqdlgb"
+path.s3tc="res://.godot/imported/2009_bmw_m5_e60_1.png-54d450ddfc6b5d3b25a9af96ce04ef13.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "e74981f43e114d31457ad81941f9ef85"
+"md5": "1a62c7531558a8dcd31ae8725427557a"
 }
 
 [deps]
 
-source_file="res://carros/2009_bmw_m5_e60_1.png"
-dest_files=["res://.godot/imported/2009_bmw_m5_e60_1.png-c8871b5316381995efe19bcc8ff41e61.s3tc.ctex"]
+source_file="res://balada/carros/2009_bmw_m5_e60_1.png"
+dest_files=["res://.godot/imported/2009_bmw_m5_e60_1.png-54d450ddfc6b5d3b25a9af96ce04ef13.s3tc.ctex"]
 
 [params]
 
@@ -43,5 +43,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=1024
+process/size_limit=0
 detect_3d/compress_to=0
