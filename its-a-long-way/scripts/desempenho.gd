@@ -60,6 +60,7 @@ func _ready() -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	get_tree().node_added.connect(_ao_adicionar)
 	_aplicar_tudo.call_deferred()
+	add_child.call_deferred(preload("res://scripts/agrupador.gd").new())
 
 
 func _notification(o_que: int) -> void:

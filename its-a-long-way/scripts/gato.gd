@@ -12,6 +12,7 @@ var atraso: float = 0.0
 var dj: bool = false
 var _esq: Skeleton3D
 var _modelo: Node3D
+var _espera: float = 0.0
 var _b: float = 0.0
 
 static var _cena: PackedScene
@@ -170,6 +171,15 @@ func _gato_simples() -> Node3D:
 ## Chamado pela balada so quando o jogador esta perto.
 func dancar(delta: float) -> void:
 	_b += delta * bpm / 60.0
+	# longe: 15 poses por segundo; atras da camera: so conta o tempo
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	if camera != null:
+		var distancia: float = camera.global_position.distance_to(global_position)
+		if distancia > 18.0:
+			_espera -= delta
+			if _espera > 0.0 or camera.is_position_behind(global_position + Vector3.UP):
+				return
+			_espera = randf_range(0.06, 0.075)
 	if _esq == null:
 		_modelo.position.y = absf(sin(_b * PI)) * 0.14
 		_modelo.rotation.z = sin(_b * PI) * 0.14

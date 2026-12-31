@@ -228,8 +228,12 @@ func _fechar() -> void:
 
 
 func entregar() -> void:
-	dinheiro += int(carga.valor)
-	_avisar("Entregue! Você ganhou R$ %d" % carga.valor)
+	# bonus de direcao limpa (velocimetro)
+	var carro: Node = get_tree().get_first_node_in_group("carro")
+	var combo: float = float(carro.get_meta("combo", 1.0)) if carro != null else 1.0
+	var premio: int = roundi(float(carga.valor) * combo)
+	dinheiro += premio
+	_avisar("Entregue! Você ganhou R$ %d" % premio)
 	carga = {}
 	_criar_objeto()
 
