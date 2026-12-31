@@ -22,7 +22,9 @@ const NOMES: Array[String] = ["FPS máximo", "Resolução 3D", "Sombras (m)", "A
 const LIMITES: Array = [[24, 60, 1], [0.5, 1.0, 0.05], [0.0, 60.0, 10.0], [0.4, 1.0, 0.05], [0.0, 1.0, 0.1], [0.05, 0.35, 0.05], [0.2, 1.0, 0.1], [0, 1, 1]]
 
 var _valores: Array = []
-var _botao: Button
+var _gerador: Node
+var _por_do_sol: Node
+var _pendente: bool = false  # junta varias mudancas do menu numa so
 var _painel: PanelContainer
 var _controles: Array[HSlider] = []
 var _textos: Array[Label] = []
@@ -53,6 +55,10 @@ func _ready() -> void:
 		for i: int in range(mini(salvos.size(), _valores.size())):
 			_valores[i] = salvos[i]
 	_menu = get_parent().get_node_or_null("Menu")
+	_gerador = get_parent().get_node_or_null("GeradorMundo")
+	_por_do_sol = get_parent().get_node_or_null("PorDoSol")
+	if _por_do_sol != null:
+		_por_do_sol.set_process(false)  # quem chama e o _atualizar_sol
 	_criar_interface()
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	RenderingServer.directional_shadow_atlas_set_size(1024, true)
@@ -76,14 +82,14 @@ func _process(delta: float) -> void:
 	var limite: int = int(_valores[0])
 	if not _em_foco:
 		limite = 10
-	elif get_tree().paused:
+	elif get_tree().paused or estado != "jogo":
 		limite = mini(limite, 30)
-	Engine.max_fps = limite
+	if Engine.max_fps != limite:
+		Engine.max_fps = limite
 
 	if (estado == "capa") != _na_capa:
 		_na_capa = estado == "capa"
 		_aplicar_tudo()  # na capa o alcance e maior
-	_botao.visible = false  # o botao agora fica dentro dos menus
 	if estado == "jogo":
 		_painel.visible = false
 
@@ -179,15 +185,11 @@ func _aliviar_materiais(gerador: Node) -> void:
 
 ## O sol que desce recalculava o ceu em todo quadro. Agora so a cada 2 segundos.
 func _atualizar_sol(delta: float) -> void:
-	var por_do_sol: Node = get_parent().get_node_or_null("PorDoSol")
-	if por_do_sol == null:
-		return
-	por_do_sol.set_process(false)
-	if get_tree().paused or por_do_sol.process_mode == Node.PROCESS_MODE_DISABLED:
+	if _por_do_sol == null or get_tree().paused or _por_do_sol.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	_relogio_sol += delta
 	if _relogio_sol >= 2.0:  # o ceu recalcula menos; o sol anda bem devagar
-		por_do_sol.call("_process", _relogio_sol)
+		_por_do_sol.call("_process", _relogio_sol)
 		_relogio_sol = 0.0
 
 
@@ -278,9 +280,11 @@ func _aplicar_objeto(id: int) -> void:
 	var objeto := instance_from_id(id) as GeometryInstance3D
 	if objeto == null:
 		return
-	var gerador: Node = get_parent().get_node_or_null("GeradorMundo")
-	if gerador != null and gerador.is_ancestor_of(objeto):
+	if objeto is Label3D:  # sombra de letra nao se ve, mas custa um desenho
+		objeto.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _gerador != null and _gerador.is_ancestor_of(objeto):
 		objeto.lod_bias = DETALHE_CENARIO
+		_tirar_sombra_miuda(objeto as MeshInstance3D)
 	# Alcance: guarda o valor original para poder voltar ao "Bonito".
 	if not objeto.has_meta("alcance"):
 		objeto.set_meta("alcance", objeto.visibility_range_end)
@@ -299,6 +303,17 @@ func _aplicar_objeto(id: int) -> void:
 			return
 
 
+## Pecas do cenario com menos de 20 cm nao fazem sombra que se perceba.
+func _tirar_sombra_miuda(peca: MeshInstance3D) -> void:
+	if peca == null or peca.mesh == null or not peca.is_inside_tree():
+		return
+	if peca.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+		return
+	var tamanho: Vector3 = peca.mesh.get_aabb().size * peca.global_basis.get_scale()
+	if maxf(tamanho.x, maxf(tamanho.y, tamanho.z)) < 0.2:
+		peca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 # ---------------- Interface ----------------
 
 func _criar_interface() -> void:
@@ -311,17 +326,6 @@ func _criar_interface() -> void:
 		raiz.theme = _menu.call("_tema")
 	camada.add_child(raiz)
 	raiz.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	_botao = Button.new()
-	_botao.text = "Gráficos"
-	_botao.visible = false
-	_botao.pressed.connect(func() -> void: _painel.visible = not _painel.visible)
-	raiz.add_child(_botao)
-	_botao.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_botao.offset_left = 24.0
-	_botao.offset_right = 164.0
-	_botao.offset_top = -88.0  # mesma altura dos outros botoes
-	_botao.offset_bottom = -28.0
 
 	_painel = PanelContainer.new()
 	_painel.visible = false
@@ -432,6 +436,14 @@ func _usar_perfil(perfil: String) -> void:
 func _mudar(valor: float, i: int) -> void:
 	_valores[i] = valor
 	_escrever(i)
+	# um perfil mexe em 8 barras: aplica e grava uma vez so
+	if not _pendente:
+		_pendente = true
+		_aplicar_e_salvar.call_deferred()
+
+
+func _aplicar_e_salvar() -> void:
+	_pendente = false
 	_aplicar_tudo()
 	var dados := ConfigFile.new()
 	dados.set_value("graficos", "valores", _valores)

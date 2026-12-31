@@ -148,8 +148,13 @@ func _colocar_na_calcada() -> void:
 	rotation.y = angulo if sentido > 0.0 else angulo + PI
 
 
+var _jogador: Node3D
+
+
 func _physics_process(delta: float) -> void:
-	var jogador := get_tree().get_first_node_in_group("jogador") as Node3D
+	if not is_instance_valid(_jogador):  # procura uma vez so
+		_jogador = get_tree().get_first_node_in_group("jogador") as Node3D
+	var jogador: Node3D = _jogador
 	if jogador == null:
 		return
 	var ate: Vector3 = jogador.global_position - global_position

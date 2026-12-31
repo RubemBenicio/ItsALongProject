@@ -28,10 +28,12 @@ func _entrou(no: Node) -> void:
 		atual = atual.get_parent()
 	if atual != null:
 		_sujos[atual.get_instance_id()] = Time.get_ticks_msec()
+		set_process(true)
 
 
 func _process(_delta: float) -> void:
 	if _sujos.is_empty():
+		set_process(false)  # dorme ate chegar coisa nova
 		return
 	var agora: int = Time.get_ticks_msec()
 	for id: int in _sujos:
