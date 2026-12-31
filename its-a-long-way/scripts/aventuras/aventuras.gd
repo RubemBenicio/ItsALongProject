@@ -8,6 +8,8 @@ const Vida = preload("res://scripts/aventuras/vida.gd")
 const Transito = preload("res://scripts/aventuras/transito.gd")
 const Longe = preload("res://scripts/aventuras/longe.gd")
 const Caderno = preload("res://scripts/aventuras/caderno.gd")
+const Garagem = preload("res://scripts/aventuras/garagem.gd")
+const Desafios = preload("res://scripts/aventuras/desafios.gd")
 const Npc = preload("res://scripts/npc.gd")
 const Personagens = preload("res://scripts/personagens.gd")
 const Sons = preload("res://scripts/sons.gd")
@@ -21,6 +23,8 @@ var jogador: Node3D
 var gerador: Node3D
 var modulos: Array[Node] = []
 var caderno: Node
+var garagem: Node
+var desafios: Node
 var _camada := CanvasLayer.new()
 var _status: Label
 var _dica: Label
@@ -57,7 +61,9 @@ func _ready() -> void:
 	_camada.visible = false
 	add_child(_som)
 	caderno = Caderno.new()
-	for m: Node in [Estrada.new(), Trabalhos.new(), Vida.new(), caderno, Transito.new(), Longe.new()]:
+	garagem = Garagem.new()
+	desafios = Desafios.new()
+	for m: Node in [Estrada.new(), Trabalhos.new(), Vida.new(), caderno, Transito.new(), Longe.new(), garagem, desafios]:
 		m.base = self
 		modulos.append(m)
 		add_child(m)

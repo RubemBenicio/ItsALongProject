@@ -8,6 +8,13 @@ const TIPOS: Array[String] = ["Comboio", "Corrida de duplas", "Bastão"]
 const RAIO: float = 12.0
 const DISTANCIA_COMBOIO: float = 35.0
 const TEMPO_LIMITE: float = 360.0
+## Escolta relampago: comeca sozinha quando 2 a 4 carros se juntam num facho.
+const ESCOLTA: int = 3
+const ESCOLTA_1: float = 600.0
+const ESCOLTA_CADA: float = 2500.0
+const ESCOLTA_METROS: float = 500.0
+const ESCOLTA_PERTO: float = 45.0
+const ESCOLTA_PREMIO: int = 30
 
 var rede: Node
 
@@ -16,6 +23,10 @@ var _texto: Label
 var _marca: MeshInstance3D
 var _missao: Dictionary = {}   # so no host
 var _relogio: float = 0.0
+var _feitas: Dictionary = {}   # so no host: pontos de escolta ja usados
+var _convite: bool = false     # o facho na tela e o convite da escolta
+var _relogio_convite: float = 0.0
+var _relogio_escolta: float = 0.0
 
 
 func _ready() -> void:
@@ -126,7 +137,11 @@ func _process(delta: float) -> void:
 		return
 	if rede.menu._estado != "jogo":
 		_painel.visible = false
-	if not multiplayer.is_server() or _missao.is_empty():
+	_passo_convite(delta)
+	if not multiplayer.is_server():
+		return
+	if _missao.is_empty():
+		_procurar_escolta(delta)
 		return
 	_missao.tempo += delta
 	_relogio += delta
@@ -145,6 +160,11 @@ func _process(delta: float) -> void:
 				ids.append(id)
 		if ids.is_empty():
 			d.fim = true
+			continue
+		if tipo == ESCOLTA:
+			if _passo_escolta(d, ids, passo):
+				continue
+			abertas += 1
 			continue
 		var alvo: Vector3 = _ponto(_missao.z + (800.0 if tipo == 0 else 900.0))
 		var texto: String = ""
@@ -204,10 +224,108 @@ func _fim(d: Dictionary, ids: Array, texto: String, premio: int) -> void:
 				_ganhar.rpc_id(id, premio)
 
 
+# ---------------- Escolta relampago ----------------
+
+func _ponto_escolta(z: float) -> float:
+	return ESCOLTA_1 + maxf(ceilf((z - 30.0 - ESCOLTA_1) / ESCOLTA_CADA), 0.0) * ESCOLTA_CADA
+
+
+## Cada um ve o proprio convite quando chega perto de um ponto.
+func _passo_convite(delta: float) -> void:
+	_relogio_convite -= delta
+	if _relogio_convite > 0.0:
+		return
+	_relogio_convite = 0.5
+	var eu: Vector3 = rede.posicao(multiplayer.get_unique_id())
+	var z: float = _ponto_escolta(eu.z)
+	var mostrar: bool = rede.jogadores.size() > 1 and eu.is_finite() and absf(z - eu.z) < 180.0 \
+			and not _feitas.has(z) and (_convite or _texto.text == "")
+	if mostrar:
+		_convite = true
+		_marca.visible = true
+		_marca.global_position = _ponto(z) + Vector3.UP * 15.0
+		_texto.text = "ESCOLTA RELÂMPAGO: parem 2 ou mais carros no facho"
+	elif _convite:
+		_convite = false
+		_marca.visible = false
+		_texto.text = ""
+
+
+func _procurar_escolta(delta: float) -> void:
+	_relogio_escolta += delta
+	if _relogio_escolta < 0.5 or rede.jogadores.size() < 2:
+		return
+	_relogio_escolta = 0.0
+	for id: int in rede.jogadores:
+		var z: float = _ponto_escolta(rede.posicao(id).z)
+		if not is_finite(z) or _feitas.has(z):
+			continue
+		var juntos: Array = rede.jogadores.keys().filter(func(outro: int) -> bool: return _no_ponto(outro, _ponto(z)))
+		if juntos.size() >= 2:
+			_feitas[z] = true
+			_missao = {"tipo": ESCOLTA, "z": z, "tempo": 0.0,
+				"duplas": [{"ids": juntos.slice(0, 4), "fase": 0, "longe": 0.0, "chegou": {}, "fim": false}]}
+			_usado.rpc(z)
+			return
+
+
+## Devolve true quando a escolta acabou.
+func _passo_escolta(d: Dictionary, ids: Array, passo: float) -> bool:
+	var alvo: Vector3 = _ponto(_missao.z + ESCOLTA_METROS)
+	if ids.size() < 2:
+		_fim(d, ids, "A escolta se desfez.", 0)
+		return true
+	var espalhados: bool = false
+	for i: int in range(ids.size()):
+		var a: Vector3 = rede.posicao(ids[i])
+		for j: int in range(i + 1, ids.size()):
+			var b: Vector3 = rede.posicao(ids[j])
+			espalhados = espalhados or (a.is_finite() and b.is_finite() and a.distance_to(b) > ESCOLTA_PERTO)
+		if _no_ponto(ids[i], alvo):
+			d.chegou[ids[i]] = true
+	d.longe = d.longe + passo if espalhados else 0.0
+	if d.longe > 8.0:
+		_fim(d, ids, "O comboio se separou. Escolta perdida.", 0)
+		return true
+	if ids.all(func(id: int) -> bool: return d.chegou.has(id)):
+		_fim(d, ids, "Escolta completa!", 0)
+		for id: int in ids:
+			_premio_escolta.rpc_id(id, ESCOLTA_PREMIO)
+		return true
+	if _missao.tempo > TEMPO_LIMITE:
+		_fim(d, ids, "Tempo esgotado.", 0)
+		return true
+	var texto: String = "Fiquem juntos! %d s" % ceili(8.0 - d.longe) if espalhados \
+			else "Escolta: %d de %d no destino" % [d.chegou.size(), ids.size()]
+	for id: int in ids:
+		_mostrar.rpc_id(id, texto, alvo, true, int(TEMPO_LIMITE - _missao.tempo))
+	return false
+
+
+@rpc("authority", "call_local", "reliable")
+func _usado(z: float) -> void:
+	_feitas[z] = true
+	_convite = false
+
+
+## O premio vale o combo de direcao limpa de cada um e sobe um degrau dele.
+@rpc("authority", "call_local", "reliable")
+func _premio_escolta(valor: int) -> void:
+	if rede.entregas == null:
+		return
+	var carro: Node = get_tree().get_first_node_in_group("carro")
+	var pago: int = roundi(valor * float(carro.get_meta("combo", 1.0)))
+	rede.entregas.ganhar(pago)
+	if rede.viagem != null and rede.viagem.velocimetro != null:
+		rede.viagem.velocimetro.call("subir_combo", carro)
+	_texto.text = "Escolta completa! + R$ %d e combo de direção limpa" % pago
+
+
 var _apagar: int = 0
 
 @rpc("authority", "call_local", "reliable")
 func _mostrar(texto: String, alvo: Vector3, com_marca: bool, resta: int) -> void:
+	_convite = false
 	_marca.visible = com_marca
 	_marca.global_position = alvo + Vector3.UP * 15.0
 	_texto.text = "%s\n%d:%02d" % [texto, resta / 60, resta % 60] if com_marca else texto

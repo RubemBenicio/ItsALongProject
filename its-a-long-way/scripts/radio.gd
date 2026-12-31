@@ -11,6 +11,12 @@ const NOMES: Dictionary = {"mpb": "MPB", "forro": "Forró", "funk": "Funk", "bre
 	"pagode": "Pagode", "samba": "Samba", "sertanejo": "Sertanejo", "rock": "Rock"}
 ## Cole aqui o link da sua playlist. Ele abre fora do jogo.
 const VOLUME_DB: float = -8.0
+## Batidas por minuto de cada estacao (os farois da balada piscam neste ritmo).
+const BPM: Dictionary = {"mpb": 96.0, "forro": 128.0, "funk": 130.0, "brega": 160.0,
+	"pagode": 100.0, "samba": 104.0, "sertanejo": 92.0, "rock": 120.0}
+
+var desligado: bool = false   # o jogador desligou
+var abafado: bool = false     # a balada tapou o som do radio com o do DJ
 
 var _faixas: Array[String] = []
 var _atual: int = 0
@@ -249,9 +255,23 @@ func _alternar() -> void:
 	if _faixas.is_empty():
 		_avisar("Coloque músicas na pasta musicas")
 		return
-	_som.stream_paused = not _som.stream_paused
-	_botao_tocar.text = "Tocar" if _som.stream_paused else "Pausar"
-	_avisar("Rádio desligado" if _som.stream_paused else "Rádio ligado")
+	desligado = not desligado
+	_som.stream_paused = desligado or abafado
+	_botao_tocar.text = "Tocar" if desligado else "Pausar"
+	_avisar("Rádio desligado" if desligado else "Rádio ligado")
+
+
+func ligado() -> bool:
+	return not desligado and not _faixas.is_empty()
+
+
+func bpm() -> float:
+	return BPM.get(_estacoes[_estacao], 118.0)
+
+
+func abafar(sim: bool) -> void:
+	abafado = sim
+	_som.stream_paused = desligado or abafado
 
 
 func _tocar(indice: int) -> void:
@@ -259,8 +279,9 @@ func _tocar(indice: int) -> void:
 		return
 	_atual = posmod(indice, _faixas.size())
 	_som.stream = load(_faixas[_atual]) as AudioStream
-	_som.stream_paused = false
+	desligado = false
 	_som.play()
+	_som.stream_paused = abafado
 	if _lista != null:
 		_lista.select(_atual)
 		_lista.ensure_current_is_visible()
@@ -291,7 +312,7 @@ func _noticia() -> void:
 	_n_noticia += 1
 	await get_tree().create_timer(7.0).timeout
 	vinheta.queue_free()
-	if not _som.playing:
+	if not desligado and not _som.playing:
 		_tocar(_atual + 1)
 
 

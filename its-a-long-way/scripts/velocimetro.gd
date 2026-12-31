@@ -48,6 +48,14 @@ func mostrar(carro: Node, ativo: bool) -> void:
 		queue_redraw()
 
 
+## Premio de desafio: sobe um degrau do combo (no maximo x2).
+func subir_combo(carro: Node) -> void:
+	_nivel = mini(_nivel + 1, COMBO.size() - 1)
+	_limpo = 0.0
+	carro.set_meta("combo", COMBO[_nivel])
+	queue_redraw()
+
+
 func _contar_combo(carro: Node, velocidade: float) -> void:
 	var delta: float = get_process_delta_time()
 	var antes: int = _nivel

@@ -236,7 +236,7 @@ func oferta() -> Dictionary:
 		return {"texto": "deixar o passageiro", "acao": _descer}
 	if _frete > 0.0 and base.parado() and absf(z - _frete) < 18.0:
 		return {"texto": "entregar o frete", "acao": _entregar_frete}
-	if _destino <= 0.0 and is_instance_valid(_esperando) and base.parado() \
+	if _destino <= 0.0 and not base.desafios.com_passageiro() and is_instance_valid(_esperando) and base.parado() \
 			and base.carro.global_position.distance_to(_esperando.position) < 11.0:
 		return {"texto": "dar carona para %s" % PASSAGEIROS[_quem][1], "acao": _subir}
 	if _frete <= 0.0 and base.parado() and _posto_perto():

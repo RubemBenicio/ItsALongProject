@@ -12,6 +12,9 @@ const FURA_ATE: float = 7000.0
 const VEL_FURADO: float = 7.0      # m/s (25 km/h)
 const LOCAL := Vector3(3.9, 0.1, 7.8)  # no patio do posto
 
+signal furou        ## o pneu acabou de furar (nao dispara ao carregar um save)
+signal consertado   ## o borracheiro consertou
+
 var viagem: Node
 var furado: bool = false
 var estepe: int = 1
@@ -118,6 +121,14 @@ func _process(delta: float) -> void:
 func furar() -> void:
 	furado = true
 	_som.play()
+	furou.emit()
+
+
+## A garagem chama ao trocar de carro: cada carro tem os seus pneus.
+func por_pneus(novo_furado: bool, novo_estepe: int) -> void:
+	furado = novo_furado
+	estepe = novo_estepe
+	_troca = 0.0
 
 
 func _consertar() -> void:
@@ -127,6 +138,7 @@ func _consertar() -> void:
 	furado = false
 	estepe = 1
 	_falta = randf_range(FURA_DE, FURA_ATE)
+	consertado.emit()
 
 
 func _physics_process(_delta: float) -> void:

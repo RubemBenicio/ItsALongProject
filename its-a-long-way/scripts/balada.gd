@@ -19,6 +19,15 @@ var _som: AudioStreamPlayer3D
 var _tempo: float = 0.0
 var _passo: int = -1
 var _radio_parado: bool = false
+var _chegou: bool = false      # o jogador chegou de carro
+var _pulsando: bool = false
+var _batida: float = 0.0
+
+## Um so material para os 8 farois: piscar e so mudar um numero nele.
+static var _farol: StandardMaterial3D
+## Carros parados na frente, de bico para a estrada. O meio fica livre.
+const VAGAS: Array[float] = [-6.8, -4.3, 4.3, 6.8]
+const BRILHO_PARADO: float = 0.4
 
 
 static func tem(g: Node3D, i: int) -> bool:
@@ -73,6 +82,7 @@ func _ready() -> void:
 	predio.visibility_range_end = 170.0
 	add_child(predio)
 	_piso()
+	_estacionados()
 	_parede_solida(Vector3(-5.4, 2.2, 0), Vector3(0.3, 4.4, 12.0))
 	_parede_solida(Vector3(-1.4, 2.2, -5.85), Vector3(8.0, 4.4, 0.3))
 	_parede_solida(Vector3(-1.4, 2.2, 5.85), Vector3(8.0, 4.4, 0.3))
@@ -176,8 +186,11 @@ func _process(delta: float) -> void:
 		luz.visible = perto
 	_radio(distancia < 16.0)
 	if not perto:
+		_chegou = false
+		_apagar_farois()
 		_som.stop()
 		return
+	_pulsar(delta, distancia)
 	if not _som.playing:
 		_som.play()
 	_tempo += delta
@@ -194,20 +207,78 @@ func _process(delta: float) -> void:
 
 ## Na porta da balada o radio do carro da lugar ao som do DJ.
 func _radio(entrou: bool) -> void:
+	if entrou == _radio_parado:
+		return
 	var radio: Node = get_tree().current_scene.get_node_or_null("Musica")
 	if radio == null:
 		return
-	var toca: AudioStreamPlayer = radio.get("_som")
-	if entrou and toca.playing and not toca.stream_paused:
-		toca.stream_paused = true
-		_radio_parado = true
-	elif not entrou and _radio_parado:
-		toca.stream_paused = false
-		_radio_parado = false
+	_radio_parado = entrou
+	radio.call("abafar", entrou)
 
 
 func _exit_tree() -> void:
 	_radio(false)
+	_apagar_farois()
+
+
+## Quatro carrinhos de caixa numa malha so (sem sombra e sem luz).
+func _estacionados() -> void:
+	if _farol == null:
+		_farol = StandardMaterial3D.new()
+		_farol.albedo_color = Color(1.0, 0.95, 0.75)
+		_farol.emission_enabled = true
+		_farol.emission = Color(1.0, 0.86, 0.5)
+		_farol.emission_energy_multiplier = BRILHO_PARADO
+	var m := Montar.new()
+	var vidro: Material = Texturas.material(Color(0.08, 0.1, 0.16))
+	var pneu: Material = Texturas.material(Color(0.04, 0.04, 0.045))
+	var lanterna: Material = Texturas.material(Color(0.6, 0.04, 0.04))
+	var tintas: Array[Material] = [Texturas.material(Color(0.75, 0.12, 0.1)), Texturas.material(Color(0.12, 0.3, 0.75))]
+	for i: int in range(VAGAS.size()):
+		var z: float = VAGAS[i]
+		var tinta: Material = tintas[i % 2]
+		m.caixa(tinta, Vector3(8.7, 0.64, z), Vector3(3.7, 0.55, 1.7))
+		m.caixa(vidro, Vector3(8.4, 1.14, z), Vector3(1.9, 0.45, 1.55))
+		m.caixa(tinta, Vector3(8.4, 1.4, z), Vector3(1.7, 0.08, 1.6))
+		for x: float in [7.55, 9.85]:
+			for lado: float in [-0.8, 0.8]:
+				m.cilindro(pneu, Vector3(x, 0.32, z + lado), 0.32, 0.22, Basis(Vector3.RIGHT, PI * 0.5))
+		for lado: float in [-0.55, 0.55]:
+			m.caixa(_farol, Vector3(10.57, 0.7, z + lado), Vector3(0.06, 0.16, 0.34))
+			m.caixa(lanterna, Vector3(6.83, 0.7, z + lado), Vector3(0.06, 0.14, 0.3))
+		_parede_solida(Vector3(8.7, 0.75, z), Vector3(3.7, 1.3, 1.7))
+	var carros := MeshInstance3D.new()
+	carros.mesh = m.pronta()
+	carros.visibility_range_end = 90.0
+	carros.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(carros)
+
+
+## Farois no ritmo da estacao do radio: so depois de o jogador chegar de carro,
+## de tardinha ou de noite, com o radio ligado. So roda com a balada por perto.
+func _pulsar(delta: float, distancia: float) -> void:
+	if not _chegou and distancia < 24.0:
+		var carro: Node = get_tree().get_first_node_in_group("carro")
+		_chegou = carro != null and carro.get("_dirigindo") == true
+	var radio: Node = get_tree().current_scene.get_node_or_null("Musica") if _chegou else null
+	if radio == null or not radio.call("ligado") or not _de_tardinha():
+		_apagar_farois()
+		return
+	_pulsando = true
+	_batida = fposmod(_batida + delta * float(radio.call("bpm")) / 60.0, 1.0)
+	_farol.emission_energy_multiplier = BRILHO_PARADO + 2.2 * pow(1.0 - _batida, 2.0)
+
+
+func _de_tardinha() -> bool:
+	var clima: Node = get_tree().current_scene.get_node_or_null("Clima")
+	return clima == null or str(clima.get("atual")) in ["Por do sol", "Noite"]
+
+
+## Volta ao brilho fraco uma vez so e para de mexer no material.
+func _apagar_farois() -> void:
+	if _pulsando:
+		_pulsando = false
+		_farol.emission_energy_multiplier = BRILHO_PARADO
 
 
 func _parede_solida(pos: Vector3, tam: Vector3) -> void:

@@ -20,12 +20,17 @@ var mouse_antes := Input.MOUSE_MODE_VISIBLE
 var animadores: Array[AnimationPlayer] = []
 var rodas: Array[Dictionary] = []
 var _guardados: Dictionary = {}  # caminho -> carro ja preparado (nao carrega de novo)
-var _carregando := ""            # caminho sendo carregado em segundo plano
+var _carregando := ""            # caminho que vai para a tela assim que carregar
+var _pedidos: Dictionary = {}    # caminho -> pedido em segundo plano ainda nao recolhido
+var _pre_caminho := ""           # proximo carro da lista, carregado adiantado
+var _pre_recurso: Resource       # so um por vez; trocar de caminho solta o anterior
+var _usou_garagem := false       # nada e adiantado antes de abrir a garagem
 var _aviso: Label
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("seletor")
 	# espera pintura.gd e lanterna.gd terminarem antes de esconder o HB20
 	for i in 8:
 		await get_tree().process_frame
@@ -148,6 +153,7 @@ func _criar_tela() -> void:
 
 	var rolagem := ScrollContainer.new()
 	rolagem.custom_minimum_size = Vector2(320, 300)
+	rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	coluna.add_child(rolagem)
 
 	lista = VBoxContainer.new()
@@ -163,6 +169,7 @@ func _criar_tela() -> void:
 func _botao(pai: Node, texto: String, acao: Callable) -> Button:
 	var b := Button.new()
 	b.text = texto
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # perfil longo nao alarga a lista
 	b.pressed.connect(acao)
 	pai.add_child(b)
 	return b
@@ -171,10 +178,11 @@ func _botao(pai: Node, texto: String, acao: Callable) -> Button:
 func _abrir() -> void:
 	for filho in lista.get_children():
 		filho.queue_free()
-	var primeiro := _botao(lista, "HB20 (original)", _trocar.bind(""))
+	_usou_garagem = true
+	var primeiro := _botao(lista, "HB20 (original)" + _perfil(""), _trocar.bind(""))
 	var arquivos := _procurar(PASTA)
 	for caminho in arquivos:
-		_botao(lista, caminho.trim_prefix(PASTA + "/").get_basename(), _trocar.bind(caminho))
+		_botao(lista, caminho.trim_prefix(PASTA + "/").get_basename() + _perfil(caminho), _trocar.bind(caminho))
 	if arquivos.is_empty():
 		var aviso := Label.new()
 		aviso.text = "Nenhum modelo em " + PASTA
@@ -184,6 +192,7 @@ func _abrir() -> void:
 	get_tree().paused = true
 	tela.visible = true
 	primeiro.grab_focus()
+	_adiantar_proximo()
 
 
 func _fechar() -> void:
@@ -204,6 +213,18 @@ func _procurar(pasta: String) -> Array[String]:
 
 # ---------- troca ----------
 
+## Terminou de carregar e pode mostrar o carro (a garagem espera por isto).
+func pronto() -> bool:
+	return _carregando == "" and hb20 != null and (hb20.get_parent().get_parent() as Node).has_meta("modelo")
+
+
+## Texto curto do perfil salvo, ao lado do nome do carro.
+func _perfil(caminho: String) -> String:
+	var garagem: Node = get_tree().get_first_node_in_group("garagem")
+	var texto: String = garagem.call("resumo", caminho) if garagem != null else ""
+	return "\n(%s)" % texto if texto != "" else ""
+
+
 # O modelo e carregado em segundo plano, sem congelar o jogo.
 func _trocar(caminho: String) -> void:
 	_carregando = ""
@@ -212,7 +233,13 @@ func _trocar(caminho: String) -> void:
 	if caminho == "" or _guardados.has(caminho):
 		_mostrar(caminho, null)
 		return
-	if ResourceLoader.load_threaded_request(caminho) != OK:
+	if caminho == _pre_caminho and _pre_recurso != null:  # ja estava adiantado
+		var recurso := _pre_recurso
+		_pre_recurso = null
+		_pre_caminho = ""
+		_entregar(caminho, recurso)
+		return
+	if not _pedir(caminho):
 		_mostrar("", null)
 		return
 	_carregando = caminho
@@ -220,21 +247,54 @@ func _trocar(caminho: String) -> void:
 		_aviso.text = "Carregando..."
 
 
+func _pedir(caminho: String) -> bool:
+	if _pedidos.has(caminho):
+		return true
+	if ResourceLoader.load_threaded_request(caminho) != OK:
+		return false
+	_pedidos[caminho] = true
+	return true
+
+
+## Deixa o carro seguinte da lista pronto na memoria.
+func _adiantar_proximo() -> void:
+	if not _usou_garagem:
+		return
+	var todos: Array[String] = [""]
+	todos.append_array(_procurar(PASTA))
+	var proximo: String = todos[(todos.find(escolhido) + 1) % todos.size()]
+	if proximo == _pre_caminho:
+		return
+	_pre_recurso = null   # solta o anterior
+	_pre_caminho = ""
+	if proximo != "" and not _guardados.has(proximo) and _pedir(proximo):
+		_pre_caminho = proximo
+
+
+# Recolhe todo pedido que terminou (assim nenhum fica preso na memoria).
 func _process(_delta: float) -> void:
-	if _carregando == "":
+	if _pedidos.is_empty():
 		return
-	var andamento: Array = []
-	var estado := ResourceLoader.load_threaded_get_status(_carregando, andamento)
-	if estado == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		_aviso.text = "Carregando... %d%%" % int(float(andamento[0]) * 100.0)
-		return
-	var caminho := _carregando
-	_carregando = ""
+	for caminho: String in _pedidos.keys():
+		var andamento: Array = []
+		var estado := ResourceLoader.load_threaded_get_status(caminho, andamento)
+		if estado == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			if caminho == _carregando:
+				_aviso.text = "Carregando... %d%%" % int(float(andamento[0]) * 100.0)
+			continue
+		_pedidos.erase(caminho)
+		var recurso: Resource = null
+		if estado == ResourceLoader.THREAD_LOAD_LOADED:
+			recurso = ResourceLoader.load_threaded_get(caminho)
+		if caminho == _carregando:
+			_carregando = ""
+			_entregar(caminho, recurso)
+		elif caminho == _pre_caminho:
+			_pre_recurso = recurso
+
+
+func _entregar(caminho: String, recurso: Resource) -> void:
 	_aviso.text = ""
-	if estado != ResourceLoader.THREAD_LOAD_LOADED:
-		_aviso.text = "Nao consegui carregar esse carro."
-		return
-	var recurso := ResourceLoader.load_threaded_get(caminho)
 	var novo: Node3D = null
 	if recurso is PackedScene:
 		var cena: Node = recurso.instantiate()
@@ -246,6 +306,8 @@ func _process(_delta: float) -> void:
 		novo = MeshInstance3D.new()
 		novo.mesh = recurso
 	_mostrar(caminho if novo != null else "", novo)
+	if novo == null:
+		_aviso.text = "Nao consegui carregar esse carro."
 
 
 # Guarda o carro atual (sem apagar) e poe o escolhido no lugar.
@@ -281,6 +343,7 @@ func _mostrar(caminho: String, novo: Node3D) -> void:
 
 	config.set_value("carro", "escolhido", escolhido)
 	config.save(SALVO)
+	_adiantar_proximo()
 
 
 func _exit_tree() -> void:

@@ -21,6 +21,7 @@ const PLACA_ANTES: float = 150.0   # a placa fica a tantos metros da cidade
 var tanque: float = 1.0
 var metros: float = 0.0
 var entregas: Node
+var velocimetro: Control
 var slot: int = 0  # jogo aberto (0 = ainda no menu inicial)
 var hud: bool = true  # o menu muda nas Configuracoes
 var _carro: CharacterBody3D
@@ -175,7 +176,8 @@ func _notification(o_que: int) -> void:
 
 
 ## Chamado pelo menu a cada quadro. "ativo" = jogando (sem capa nem pausa).
-func atualizar(velocimetro: Control, ativo: bool, delta: float) -> void:
+func atualizar(painel: Control, ativo: bool, delta: float) -> void:
+	velocimetro = painel
 	_ativo = ativo and _pronto
 	var dirigindo: bool = _ativo and _carro.get("_dirigindo") == true
 	var buzinar: bool = dirigindo and Input.is_physical_key_pressed(KEY_F)
