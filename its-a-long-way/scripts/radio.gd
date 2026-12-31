@@ -10,7 +10,6 @@ const GENEROS: Array[String] = ["mpb", "forro", "funk", "brega", "pagode", "samb
 const NOMES: Dictionary = {"mpb": "MPB", "forro": "Forró", "funk": "Funk", "brega": "Brega funk",
 	"pagode": "Pagode", "samba": "Samba", "sertanejo": "Sertanejo", "rock": "Rock"}
 ## Cole aqui o link da sua playlist. Ele abre fora do jogo.
-const LINK_SPOTIFY: String = "https://open.spotify.com"
 const VOLUME_DB: float = -8.0
 
 var _faixas: Array[String] = []
@@ -298,12 +297,6 @@ func _noticia() -> void:
 
 func _avisar(texto: String) -> void:
 	_cartao.mostrar("RÁDIO", texto, 3.0)
-
-
-func _process(_delta: float) -> void:
-	_botao.visible = false  # o botao agora fica no menu de pausa
-	if _menu == null or _menu.get("_estado") != "pausa":
-		_painel.visible = false
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -47,7 +47,6 @@ var _enfeites: Node3D
 var _jogador: Node3D
 var _carro: Node3D
 var _lugar_jogador: Transform3D
-var _sombras: bool = true
 var _ver_fps: bool = false
 var _ver_hud: bool = true  # velocimetro e avisos
 var _abas: TabContainer
@@ -94,7 +93,6 @@ func _ready() -> void:
 	_rede.viagem = _viagem
 	_rede.entregas = entregas
 	_rede.preparar(_carro, _jogador)
-	_aplicar_sombras()
 	_abrir_capa()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -501,13 +499,6 @@ func _opcao(nome: String, ligado: bool, acao: Callable) -> CheckButton:
 	return chave
 
 
-func _limpar_janela(titulo: String) -> void:
-	for filho: Node in _janela_caixa.get_children():
-		filho.queue_free()
-	_janela_caixa.add_child(_texto(titulo, 28, LARANJA))
-	_janela.visible = true
-
-
 ## Configuracoes em abas. Montada uma vez, na primeira abertura.
 func _abrir_config() -> void:
 	if _abas == null:
@@ -572,17 +563,6 @@ func _mudar_cidade(ligada: bool) -> void:
 	get_tree().reload_current_scene()
 
 
-func _mudar_sombras(ligado: bool) -> void:
-	_sombras = ligado
-	_aplicar_sombras()
-	_salvar_opcoes()
-
-
-func _aplicar_sombras() -> void:
-	for luz: Node in get_parent().find_children("*", "DirectionalLight3D", true, false):
-		(luz as DirectionalLight3D).shadow_enabled = _sombras
-
-
 func _mudar_fps(ligado: bool) -> void:
 	_ver_fps = ligado
 	_salvar_opcoes()
@@ -630,7 +610,6 @@ func _carregar() -> void:
 	var dados := ConfigFile.new()
 	if dados.load(ARQUIVO) != OK:
 		return
-	_sombras = dados.get_value("jogo", "sombras", true)
 	_ver_fps = dados.get_value("jogo", "fps", false)
 	_ver_hud = dados.get_value("jogo", "hud", true)
 
@@ -638,7 +617,6 @@ func _carregar() -> void:
 func _salvar_opcoes() -> void:
 	var dados := ConfigFile.new()
 	dados.load(ARQUIVO)  # mantem o "ultimo jogo usado"
-	dados.set_value("jogo", "sombras", _sombras)
 	dados.set_value("jogo", "fps", _ver_fps)
 	dados.set_value("jogo", "hud", _ver_hud)
 	dados.save(ARQUIVO)

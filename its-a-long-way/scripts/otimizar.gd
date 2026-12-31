@@ -13,6 +13,7 @@ static func juntar(modelo: Node3D, excluir: Array) -> void:
 	var animados: Array = _animados(modelo)
 	var grupos: Dictionary = {}   # [material, sombra] -> dados
 	var usadas: Array[MeshInstance3D] = []
+	var vistos: Dictionary = {}   # aparencia -> primeiro material com ela
 	var para_modelo: Transform3D = modelo.global_transform.affine_inverse()
 	for no: Node in modelo.find_children("*", "MeshInstance3D", true, false):
 		var peca := no as MeshInstance3D
@@ -34,7 +35,7 @@ static func juntar(modelo: Node3D, excluir: Array) -> void:
 		if not serve:
 			continue
 		for s: int in range(malha.get_surface_count()):
-			_somar(grupos, peca.get_active_material(s), malha.surface_get_arrays(s), t)
+			_somar(grupos, _igual(peca.get_active_material(s), vistos), malha.surface_get_arrays(s), t)
 		usadas.append(peca)
 	if usadas.size() <= grupos.size():
 		return  # nao compensa
@@ -59,6 +60,21 @@ static func juntar(modelo: Node3D, excluir: Array) -> void:
 		peca.visible = false
 		peca.queue_free()
 	print("Otimizar: ", usadas.size(), " pecas viraram ", grupos.size(), " superficies em ", modelo.name)
+
+
+## Materiais com nomes diferentes mas identicos viram um so desenho.
+## Material que emite luz fica separado (o jogo pode acender ou apagar).
+static func _igual(m: Material, vistos: Dictionary) -> Material:
+	var base := m as BaseMaterial3D
+	if base == null or base.emission_enabled:
+		return m
+	var aparencia: Array = [base.get_class()]
+	for p: Dictionary in base.get_property_list():
+		if int(p.usage) & PROPERTY_USAGE_STORAGE and not String(p.name).begins_with("resource_") and p.name != "script":
+			aparencia.append(base.get(p.name))
+	if not vistos.has(aparencia):
+		vistos[aparencia] = m
+	return vistos[aparencia]
 
 
 static func _somar(grupos: Dictionary, material: Material, a: Array, t: Transform3D) -> void:

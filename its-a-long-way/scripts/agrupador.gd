@@ -5,9 +5,15 @@ extends Node
 
 const ESPERA_MS: int = 800        # junta quando o trecho para de receber coisas
 const FOLGA_ALCANCE: float = 14.0 # o grupo some um pouco depois, nunca antes
+# --- arvores distantes: junta de 2 em 2 trechos (setor de 80 m) ---
+const SETOR_M: float = 80.0
+const FOLGA_SETOR: float = 30.0
+const DISTANTES: Array[String] = ["folhosa", "selva", "pinheiro"]
 
 var _gerador: Node
 var _sujos: Dictionary = {}       # id do trecho -> quando mudou
+var _setores: Dictionary = {}     # [setor, malha, alcance] -> {no, partes}
+var _refazer: Dictionary = {}     # chaves de setor que mudaram
 
 
 func _ready() -> void:
@@ -21,7 +27,7 @@ func _ready() -> void:
 
 
 func _entrou(no: Node) -> void:
-	if not no is MeshInstance3D:
+	if not (no is MeshInstance3D or no is MultiMeshInstance3D):
 		return
 	var atual: Node = no
 	while atual != null and atual.get_parent() != _gerador:
@@ -32,6 +38,11 @@ func _entrou(no: Node) -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _refazer.is_empty():
+		var chave: Array = _refazer.keys()[0]
+		_refazer.erase(chave)
+		_montar_setor(chave)
+		return  # um setor por quadro
 	if _sujos.is_empty():
 		set_process(false)  # dorme ate chegar coisa nova
 		return
@@ -42,6 +53,7 @@ func _process(_delta: float) -> void:
 			var trecho := instance_from_id(id) as Node3D
 			if trecho != null and trecho.is_inside_tree():
 				_juntar(trecho)
+				_levar_ao_setor(trecho)
 			return   # um trecho por quadro, para nao engasgar
 
 
@@ -109,3 +121,70 @@ func _apagar(corpo: Node) -> void:
 		if is_instance_valid(junto) and not junto.is_queued_for_deletion():
 			junto.multimesh.set_instance_transform(lugar[1],
 				Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+
+
+## Guarda as arvores distantes do trecho no setor dele e esconde as originais.
+func _levar_ao_setor(trecho: Node3D) -> void:
+	for no: Node in trecho.find_children("*", "MultiMeshInstance3D", false, false):
+		var mm := no as MultiMeshInstance3D
+		if mm.has_meta("no_setor") or not mm.visible or mm.material_override != null or mm.multimesh.use_colors:
+			continue
+		var nome: String = String(mm.name).to_lower()
+		if not DISTANTES.any(func(p: String) -> bool: return nome.begins_with(p)):
+			continue
+		var alcance: float = float(mm.get_meta("alcance", mm.visibility_range_end))
+		var chave: Array = [floori(mm.global_position.z / SETOR_M), mm.multimesh.mesh, alcance]
+		var lugares: Array[Transform3D] = []
+		for i: int in mm.multimesh.instance_count:
+			lugares.append(mm.global_transform * mm.multimesh.get_instance_transform(i))
+		if not _setores.has(chave):
+			_setores[chave] = {"no": null, "partes": {}}
+		_setores[chave].partes[mm.get_instance_id()] = lugares
+		mm.set_meta("no_setor", true)
+		mm.visible = false
+		mm.tree_exiting.connect(_saiu_do_setor.bind(chave, mm.get_instance_id()), CONNECT_ONE_SHOT)
+		_refazer[chave] = true
+
+
+func _saiu_do_setor(chave: Array, id: int) -> void:
+	if not is_inside_tree() or not _setores.has(chave):
+		return
+	_setores[chave].partes.erase(id)
+	_refazer[chave] = true
+	set_process.call_deferred(true)
+
+
+func _montar_setor(chave: Array) -> void:
+	if not _setores.has(chave):
+		return
+	var setor: Dictionary = _setores[chave]
+	if is_instance_valid(setor.no):
+		setor.no.queue_free()
+	var todos: Array[Transform3D] = []
+	for lista: Array in setor.partes.values():
+		todos.append_array(lista)
+	if todos.is_empty():
+		_setores.erase(chave)
+		return
+	var centro := Vector3(0.0, 0.0, (float(chave[0]) + 0.5) * SETOR_M)
+	centro.x = todos[0].origin.x
+	var varios := MultiMesh.new()
+	varios.transform_format = MultiMesh.TRANSFORM_3D
+	varios.mesh = chave[1]
+	varios.instance_count = todos.size()
+	for i: int in todos.size():
+		var onde: Transform3D = todos[i]
+		onde.origin -= centro
+		varios.set_instance_transform(i, onde)
+	var junto := MultiMeshInstance3D.new()
+	junto.name = "SetorDistante"
+	junto.multimesh = varios
+	junto.position = centro
+	junto.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	junto.lod_bias = 0.35  # o mesmo detalhe de cenario do desempenho.gd
+	var alcance: float = chave[2]
+	if alcance > 0.0:
+		junto.set_meta("alcance", alcance + FOLGA_SETOR)  # o menu de graficos ajusta
+		junto.visibility_range_end = alcance + FOLGA_SETOR
+	add_child(junto)
+	setor.no = junto

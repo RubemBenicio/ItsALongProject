@@ -10,6 +10,7 @@ var _poste := Node3D.new()
 var _texto := Label.new()
 var _proximo: float = INTERVALO
 var _tempo_texto: float = 0.0
+var _poste_em: float = -INF
 
 
 func _ready() -> void:
@@ -53,7 +54,9 @@ func _physics_process(delta: float) -> void:
 	if absf(_proximo - z) > INTERVALO * 1.5:
 		_proximo = (floorf(z / INTERVALO) + 1.0) * INTERVALO
 	_poste.visible = true
-	_poste.global_position = Vector3(float(viagem._gerador.call("_x_estrada", _proximo)) - 6.0, 0.0, _proximo)
+	if not is_equal_approx(_poste_em, _proximo):  # so move quando muda de radar
+		_poste_em = _proximo
+		_poste.global_position = Vector3(float(viagem._gerador.call("_x_estrada", _proximo)) - 6.0, 0.0, _proximo)
 	if z < _proximo:
 		return
 	var kmh: float = Vector2(carro.velocity.x, carro.velocity.z).length() * 3.6
