@@ -33,6 +33,15 @@ var _rolagem: ScrollContainer
 var _em_foco: bool = true
 var _relogio_sol: float = 0.0
 var _luzes: Array[Node] = []  # guardadas para nao varrer o mapa todo segundo
+# --- ajustes que antes ficavam no leve.gd ---
+const DETALHE_CARRO: float = 0.3
+const LOD_PIXELS: float = 3.0
+var _materiais_prontos: bool = false
+# --- alivio automatico: so simplifica o que esta longe ---
+var _nivel: int = 0          # 0 = normal, 2 = maximo alivio
+var _quadros: int = 0
+var _janela: float = 0.0
+var _folga: int = 0
 
 
 func _ready() -> void:
@@ -47,6 +56,8 @@ func _ready() -> void:
 	_criar_interface()
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	RenderingServer.directional_shadow_atlas_set_size(1024, true)
+	get_tree().root.mesh_lod_threshold = LOD_PIXELS
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 	get_tree().node_added.connect(_ao_adicionar)
 	_aplicar_tudo.call_deferred()
 
@@ -76,6 +87,7 @@ func _process(delta: float) -> void:
 		_painel.visible = false
 
 	_atualizar_sol(delta)
+	_vigiar_calor(delta, estado)
 
 	# O clima e o menu podem religar as sombras: reaplica de tempos em tempos.
 	_relogio += delta
@@ -83,6 +95,85 @@ func _process(delta: float) -> void:
 		_relogio = 0.0
 		_aplicar_sombras()
 		_aplicar_clima()
+		_sombra_do_carro()
+
+
+## Se o PC comeca a perder FPS (tipico de aquecimento), o que esta longe
+## usa malhas mais simples. Perto da camera nada muda.
+func _vigiar_calor(delta: float, estado: Variant) -> void:
+	if get_tree().paused or not _em_foco or estado != "jogo":
+		_janela = 0.0
+		_quadros = 0
+		return
+	_janela += delta
+	_quadros += 1
+	if _janela < 4.0:
+		return
+	var fps: float = _quadros / _janela
+	_janela = 0.0
+	_quadros = 0
+	var meta: float = float(_valores[0])
+	if fps < meta * 0.82 and _nivel < 2:
+		_nivel += 1
+		_folga = 0
+	elif fps > meta * 0.95:
+		_folga += 1
+		if _folga >= 8 and _nivel > 0:   # ~30 s estavel para voltar
+			_nivel -= 1
+			_folga = 0
+	else:
+		_folga = 0
+	get_tree().root.mesh_lod_threshold = LOD_PIXELS + 1.5 * _nivel
+
+
+## Carro: menos triangulos e sombra feita por duas caixas invisiveis.
+func _aliviar_carro(id: int) -> void:
+	var peca := instance_from_id(id) as MeshInstance3D
+	if peca == null or peca.has_meta("sombra") or not peca.is_inside_tree():
+		return
+	var carro := get_tree().get_first_node_in_group("carro") as Node3D
+	if carro == null or not carro.is_ancestor_of(peca):
+		return
+	peca.lod_bias = DETALHE_CARRO
+	peca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _sombra_do_carro() -> void:
+	var carro := get_tree().get_first_node_in_group("carro") as Node3D
+	if carro == null or carro.has_meta("sombra"):
+		return
+	for no: Node in carro.find_children("*", "MeshInstance3D", true, false):
+		_aliviar_carro(no.get_instance_id())
+	carro.set_meta("sombra", true)
+	for d: Array in [[Vector3(0.0, 0.65, 0.0), Vector3(1.7, 0.6, 3.8)], [Vector3(0.0, 1.2, 0.0), Vector3(1.5, 0.5, 2.0)]]:
+		var malha := BoxMesh.new()
+		malha.size = d[1]
+		var caixa := MeshInstance3D.new()
+		caixa.mesh = malha
+		caixa.position = d[0]
+		caixa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		caixa.set_meta("sombra", true)
+		carro.add_child(caixa)
+
+
+## Chao e plantas sem brilho especular; folhas recortadas (menos overdraw).
+func _aliviar_materiais(gerador: Node) -> void:
+	var materiais: Array = []
+	materiais.append_array(gerador.get("_materiais_chao"))
+	materiais.append_array(gerador.get("_materiais_acostamento"))
+	for material: BaseMaterial3D in materiais:
+		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var modelos: Dictionary = gerador.get("_modelos")
+	for tipo: String in modelos:
+		for modelo: Dictionary in modelos[tipo]:
+			var malha: Mesh = modelo["malha"]
+			for i: int in range(malha.get_surface_count()):
+				var m := malha.surface_get_material(i) as BaseMaterial3D
+				if m == null:
+					continue
+				m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+				if m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS:
+					m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 
 
 ## O sol que desce recalculava o ceu em todo quadro. Agora so a cada 2 segundos.
@@ -123,6 +214,9 @@ func _aplicar_gerador() -> void:
 	for no: Node in get_parent().get_children():
 		if not no.has_method("_x_estrada"):
 			continue
+		if not _materiais_prontos:
+			_materiais_prontos = true
+			_aliviar_materiais(no)
 		# Vale para os trechos criados dali para a frente.
 		no.set("DENSIDADE_MODELOS", float(_valores[5]))
 		no.set("DENSIDADE_DETALHE", float(_valores[4]) * 0.5)
@@ -175,6 +269,8 @@ func _ao_adicionar(no: Node) -> void:
 		_luzes.clear()
 	if no is GeometryInstance3D:
 		_aplicar_objeto.call_deferred(no.get_instance_id())
+	if no is MeshInstance3D:
+		_aliviar_carro.call_deferred(no.get_instance_id())
 
 
 func _aplicar_objeto(id: int) -> void:

@@ -156,8 +156,11 @@ func _gato_simples() -> Node3D:
 		var bola := SphereMesh.new()
 		bola.radius = 0.5
 		bola.height = 1.0
+		bola.radial_segments = 20   # o padrao (64) dava 4 mil triangulos por bola
+		bola.rings = 10
 		var peca := MeshInstance3D.new()
 		peca.mesh = bola
+		peca.visibility_range_end = 70.0
 		peca.material_override = d[0]
 		peca.transform = Transform3D(Basis.from_scale(d[2]), d[1])
 		raiz.add_child(peca)

@@ -11,6 +11,10 @@ const ROSA := Color(1.0, 0.25, 0.35)
 
 var _mostrado: float = 0.0   # velocidade suavizada, em km/h
 var _marcha: String = "N"
+# Direcao limpa: rapido e sem bater aumenta o multiplicador dos pagamentos.
+const COMBO: Array[float] = [1.0, 1.25, 1.5, 2.0]
+var _nivel: int = 0
+var _limpo: float = 0.0
 var tanque: float = 1.0:
 	set(valor):
 		if roundi(valor * 100.0) != roundi(tanque * 100.0):
@@ -22,7 +26,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	offset_left = -220.0
-	offset_top = -220.0
+	offset_top = -230.0
 	offset_right = -20.0
 	offset_bottom = -20.0
 
@@ -36,10 +40,28 @@ func mostrar(carro: Node, ativo: bool) -> void:
 	var novo: float = lerpf(_mostrado, alvo, 0.25)
 	if absf(novo - alvo) < 0.3:
 		novo = alvo
+	_contar_combo(carro, velocidade)
 	var marcha: String = "R" if velocidade < -0.3 else ("D" if velocidade > 0.3 else "N")
 	if not is_equal_approx(novo, _mostrado) or marcha != _marcha:
 		_mostrado = novo
 		_marcha = marcha
+		queue_redraw()
+
+
+func _contar_combo(carro: Node, velocidade: float) -> void:
+	var delta: float = get_process_delta_time()
+	var antes: int = _nivel
+	if float(carro.get("_espera_batida")) > 0.0:   # bateu: zera
+		_nivel = 0
+		_limpo = 0.0
+	elif velocidade > 12.0:
+		# derrapando com controle conta em dobro
+		_limpo += delta * (2.0 if float(carro.get("_solto")) > 0.35 else 1.0)
+		if _limpo >= 8.0 and _nivel < COMBO.size() - 1:
+			_nivel += 1
+			_limpo = 0.0
+	if _nivel != antes:
+		carro.set_meta("combo", COMBO[_nivel])
 		queue_redraw()
 
 
@@ -71,6 +93,9 @@ func _draw() -> void:
 	draw_string(fonte, c + Vector2(-50, 27), "km/h", HORIZONTAL_ALIGNMENT_CENTER, 100.0, 12, Color(CREME, 0.8))
 	draw_string(fonte, c + Vector2(-20, -24), _marcha, HORIZONTAL_ALIGNMENT_CENTER, 40.0, 17, ROSA if _marcha == "R" else LARANJA)
 	_desenhar_tanque(c, fonte)
+	if _nivel > 0:
+		draw_circle(c + Vector2(0, -104), 17.0, Color(0.10, 0.03, 0.14, 0.9), true, -1.0, true)
+		draw_string(fonte, c + Vector2(-25, -99), "x%s" % str(COMBO[_nivel]), HORIZONTAL_ALIGNMENT_CENTER, 50.0, 15, ROSA if _nivel == 3 else LARANJA)
 
 
 ## Combustivel embaixo, no vao do arco: 10 gomos ao lado de uma bombinha.

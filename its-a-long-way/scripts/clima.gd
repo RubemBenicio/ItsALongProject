@@ -87,6 +87,13 @@ func aplicar(nome: String) -> void:
 	var carro := get_tree().get_first_node_in_group("carro")
 	if carro != null:
 		carro.set("aderencia", {"Chuva": 0.7, "Tempestade": 0.6, "Nevasca": 0.45}.get(nome, 1.0))
+	# Asfalto molhado: so muda o brilho do material, custo quase zero.
+	for no: Node in get_parent().get_children():
+		var asfalto := no.get("_material_asfalto") as StandardMaterial3D
+		if asfalto != null:
+			var molhado: bool = nome == "Chuva" or nome == "Tempestade"
+			asfalto.roughness = 0.18 if molhado else 0.9
+			asfalto.metallic_specular = 0.8 if molhado else 0.2
 	if nome == "Por do sol":
 		return
 

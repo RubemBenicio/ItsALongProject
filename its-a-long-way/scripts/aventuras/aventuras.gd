@@ -131,7 +131,9 @@ func som(tipo: String) -> void:
 
 func ganhar(valor: int) -> void:
 	if viagem.entregas != null:
-		viagem.entregas.ganhar(valor)
+		# bonus de direcao limpa (velocimetro)
+		var combo: float = float(carro.get_meta("combo", 1.0)) if carro != null else 1.0
+		viagem.entregas.ganhar(roundi(valor * combo))
 
 
 ## Cobra o que der (nunca fica negativo). Devolve true se pagou tudo.
